@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="432" viewBox="0 0 1120 432" role="img">
+<title>OpenMX DFT optimization during one CPU reference run</title>
+<desc>Overlapping runs. CPU 154.27 minutes. GPU 39.32 minutes, ending after 123.10 minutes. The staircase counts all 46 other completed calculations, including the GPU run.</desc>
+<rect width="1120" height="432" fill="#f6f9fa" rx="12"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="30.00" y="40" font-size="26" fill="#102f41" font-weight="700" text-anchor="start">What finished during one CPU reference run?</text>
+<text x="1080.00" y="39" font-size="16" fill="#485f6e" font-weight="600" text-anchor="end">OpenMX   /   366 atoms + SOC</text>
+<rect x="202.00" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="202.00" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">0</text>
+<rect x="372.74" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="372.74" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">30</text>
+<rect x="543.48" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="543.48" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">60</text>
+<rect x="714.23" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="714.23" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">90</text>
+<rect x="884.97" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="884.97" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">120</text>
+<rect x="1080.00" y="78.00" width="1.00" height="261.00" fill="#d4dfe3"/>
+<text x="1080.00" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="middle">154.3</text>
+<text x="30.00" y="70" font-size="15" fill="#485f6e" font-weight="400" text-anchor="start">Elapsed minutes</text>
+<rect x="202.00" y="91.00" width="878.00" height="38.00" fill="#102f41"/>
+<text x="30.00" y="116" font-size="18" fill="#102f41" font-weight="700" text-anchor="start">CPU / 64 MPI</text>
+<text x="641.00" y="116" font-size="18" fill="white" font-weight="700" text-anchor="middle">154.27 min</text>
+<rect x="678.79" y="146.00" width="223.79" height="38.00" fill="#007063"/>
+<text x="30.00" y="171" font-size="18" fill="#007063" font-weight="700" text-anchor="start">GPU / 4 V100s</text>
+<text x="790.69" y="171" font-size="18" fill="white" font-weight="700" text-anchor="middle">39.32 min</text>
+<text x="668.79" y="171" font-size="15" fill="#485f6e" font-weight="400" text-anchor="end">Start +83.8</text>
+<text x="912.58" y="171" font-size="15" fill="#485f6e" font-weight="400" text-anchor="start">End +123.1</text>
+<text x="30.00" y="252" font-size="17" fill="#102f41" font-weight="700" text-anchor="start">Other runs</text>
+<text x="30.00" y="275" font-size="17" fill="#102f41" font-weight="700" text-anchor="start">completed</text>
+<text x="30.00" y="299" font-size="15" fill="#485f6e" font-weight="400" text-anchor="start">Cumulative</text>
+<path d="M202 336.0 H215.17 V333.86 H245.80 V331.72 H305.64 V329.58 H325.26 V327.44 H335.47 V325.30 H357.97 V323.16 H372.99 V321.02 H395.84 V318.88 H402.65 V316.74 H410.00 V314.60 H410.27 V312.46 H413.76 V310.32 H421.21 V308.18 H424.45 V306.04 H437.88 V303.90 H444.63 V301.76 H465.51 V299.62 H478.82 V297.48 H482.21 V295.34 H483.80 V293.20 H485.05 V291.06 H486.88 V288.92 H487.90 V286.78 H491.30 V284.64 H491.91 V282.50 H494.12 V280.36 H496.76 V278.22 H499.26 V276.08 H499.48 V273.94 H502.76 V271.80 H505.29 V269.66 H507.16 V267.52 H515.22 V265.38 H537.42 V263.24 H552.41 V261.10 H556.61 V258.96 H559.90 V256.82 H568.80 V254.68 H577.24 V252.54 H577.60 V250.40 H597.65 V248.26 H600.61 V246.12 H704.49 V243.98 H716.29 V241.84 H753.22 V239.70 H902.58 V237.56 H1080 V336 H202 Z" fill="#cbe9e4"/>
+<path d="M202 336.0 H215.17 V333.86 H245.80 V331.72 H305.64 V329.58 H325.26 V327.44 H335.47 V325.30 H357.97 V323.16 H372.99 V321.02 H395.84 V318.88 H402.65 V316.74 H410.00 V314.60 H410.27 V312.46 H413.76 V310.32 H421.21 V308.18 H424.45 V306.04 H437.88 V303.90 H444.63 V301.76 H465.51 V299.62 H478.82 V297.48 H482.21 V295.34 H483.80 V293.20 H485.05 V291.06 H486.88 V288.92 H487.90 V286.78 H491.30 V284.64 H491.91 V282.50 H494.12 V280.36 H496.76 V278.22 H499.26 V276.08 H499.48 V273.94 H502.76 V271.80 H505.29 V269.66 H507.16 V267.52 H515.22 V265.38 H537.42 V263.24 H552.41 V261.10 H556.61 V258.96 H559.90 V256.82 H568.80 V254.68 H577.24 V252.54 H577.60 V250.40 H597.65 V248.26 H600.61 V246.12 H704.49 V243.98 H716.29 V241.84 H753.22 V239.70 H902.58 V237.56 H1080" fill="none" stroke="#007063" stroke-width="3"/>
+<text x="190.00" y="341.0" font-size="14" fill="#485f6e" font-weight="400" text-anchor="end">0</text>
+<text x="190.00" y="298.2" font-size="14" fill="#485f6e" font-weight="400" text-anchor="end">20</text>
+<text x="190.00" y="255.39999999999998" font-size="14" fill="#485f6e" font-weight="400" text-anchor="end">40</text>
+<text x="1080.00" y="224" font-size="18" fill="#007063" font-weight="700" text-anchor="end">46 completed</text>
+<rect x="30.00" y="355.00" width="1050.00" height="1.00" fill="#c2d3d9"/>
+<text x="30.00" y="384" font-size="18" fill="#007063" font-weight="700" text-anchor="start">+50.8 min</text>
+<text x="30.00" y="411" font-size="16" fill="#102f41" font-weight="400" text-anchor="start">I/O patch A/B/B/A</text>
+<text x="296.00" y="384" font-size="18" fill="#007063" font-weight="700" text-anchor="start">+55.0 min</text>
+<text x="296.00" y="411" font-size="16" fill="#102f41" font-weight="400" text-anchor="start">42-atom solver test</text>
+<text x="562.00" y="384" font-size="18" fill="#007063" font-weight="700" text-anchor="start">+62.9 min</text>
+<text x="562.00" y="411" font-size="16" fill="#102f41" font-weight="400" text-anchor="start">Second material</text>
+<text x="828.00" y="384" font-size="18" fill="#007063" font-weight="700" text-anchor="start">+123.1 min</text>
+<text x="828.00" y="411" font-size="16" fill="#102f41" font-weight="400" text-anchor="start">Full GPU SOC run</text>
+</g>
+</svg>

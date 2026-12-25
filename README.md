@@ -1,10 +1,41 @@
-# openmxfast
+# openmxfast · AI-assisted DFT optimization in OpenMX
 
-[中文报告](README.zh-CN.md) · [Benchmark data](benchmarks.csv) · [Check the arithmetic](check.py) · [Build and test](tools/README.md) · [Output patch](tools/block_merge.patch)
+[中文报告 · AI 如何优化 DFT](README.zh-CN.md) · [Cost breakdown](results/costs.csv) · [Run timeline](results/campaign.csv) · [Reproduce the tests](tools/README.md) · [Source patch](tools/block_merge.patch)
 
-A 366-atom IrTe₂ calculation with spin–orbit coupling (SOC) took **39.32 minutes on four V100s**, down from 154.27 minutes with the official CPU build. Both runs converged in 72 self-consistent field (SCF) iterations.
+**What can an AI coding agent get done while one density functional theory (DFT) calculation runs?**
 
-The GPU implementation comes from [dc1394/openmx4.0_gpu at 5cc04fd](https://github.com/dc1394/openmx4.0_gpu/tree/5cc04fd81d23b0bf178a6eb6cf4b84c6d2c0e8e6). This benchmark explores solver selection, grid file merging and GPU utilization. Hardware and MPI layouts differed between builds, so the **3.92×** end-to-end speedup includes all of those differences.
+A 366-atom IrTe₂ reference with spin–orbit coupling (SOC) took **154.27 minutes** on 64 CPU ranks. During that run, Codex ran **46 other calculations** on overlapping resources. It tested an output patch, identified a slow eigensolver choice, checked that finding on a second material and finished the same 366-atom SOC calculation on four V100s with **31 minutes to spare**.
+
+The new cloud compute bill was **CNY 53.07** for the campaign, including failed attempts. The four-GPU run took **39.32 minutes** and the CPU and GPU runs both converged in 72 self-consistent field (SCF) iterations. The largest force difference across 1,098 components was **1.33 × 10⁻¹⁰ Ha/bohr**.
+
+![Timeline of 47 OpenMX calculations. The GPU SOC run started 83.8 minutes after the CPU reference and finished at minute 123.1.](results/timeline.svg)
+
+The bars show actual start offsets. The staircase counts completed runs, including repeats and CPU controls. Analysis and cross-checks continued after the reference exited.
+
+## What did the AI agent change?
+
+The researcher supplied the systems, selected [dc1394/openmx4.0_gpu at 5cc04fd](https://github.com/dc1394/openmx4.0_gpu/tree/5cc04fd81d23b0bf178a6eb6cf4b84c6d2c0e8e6), set accuracy and spending limits, and asked to screen small cases first. Codex built the programs, profiled the SCF loop, wrote a C patch, scheduled controls and checked numerical agreement. The GPU kernels and solvers come from the upstream project. All calculations used the original Kohn–Sham model. AI operated the experiments, with no learned surrogate or ML prediction inside SCF.
+
+| DFT algorithm optimization question | Experiment | Measured result |
+|---|---|---|
+| Which device should diagonalize the Hamiltonian? | Same V100 and MPI layout, only the fork's solver threshold changed | **5.19×** end to end for 42 atoms, **5.80–5.86×** on a second material |
+| Does output matter for small systems? | Agent-written [256 KiB merge patch](tools/block_merge.patch), interleaved A/B/B/A on 12 atoms with SOC | **1.19×** end to end, **61×** for copying alone |
+| How fast is a full SOC job? | Official OpenMX 4.0.1 on 64 CPU ranks vs a tuned four-V100 configuration | **3.92×** end to end, with hardware, software and MPI layout all changing |
+
+The first test uses an existing switch, the second changes code and the third compares complete systems. This is a case study of AI-assisted electronic structure software optimization. We did not test a new DFT functional or measure how long a human team would take.
+
+## What did it cost?
+
+| Bohrium charges | CNY |
+|---|---:|
+| 17 finished jobs | 44.22 |
+| 4 failed jobs and 3 stopped jobs | 7.00 |
+| Build sandbox | 1.85 |
+| **Total incremental cloud compute** | **53.07** |
+
+The SOC pair cost CNY 11.01 on CPU and CNY 13.85 on GPU. The extra CNY 2.84 bought 114.95 minutes of wall time. Charges include other experiments, setup, and retries. Model usage, human time, local resources, prior research and upstream development are excluded. The 154-minute interval measures parallel execution. It does not measure total development time.
+
+[Audit the timing and cost data](results/README.md) with `python3 results/campaign.py`. The campaign had 47 completed runs in 24 submitted jobs. Some jobs ran several inputs. The 11 official references enabled 36 comparisons across eight cases, including repeated measurements. All 36 met the reported energy and force tolerances.
 
 ## Wall time including forces and file output
 
@@ -17,7 +48,7 @@ The GPU implementation comes from [dc1394/openmx4.0_gpu at 5cc04fd](https://gith
 
 Each pair used matching basis sets, pseudopotentials, 300 Ry cutoff, k-point sampling and convergence settings. Mixed precision was disabled. Most large configurations ran once.
 
-For the 366-atom SOC case, the maximum absolute difference across all 1,098 force components was **1.33 × 10⁻¹⁰ Ha/bohr**. Absolute differences in total cell energy and total spin moment were 1.31 × 10⁻¹⁰ Ha and 2.60 × 10⁻⁸ μB.
+For the 366-atom SOC case, absolute differences in total cell energy and total spin moment were 1.31 × 10⁻¹⁰ Ha and 2.60 × 10⁻⁸ μB.
 
 ## Where time went in the SOC run
 
@@ -46,4 +77,4 @@ Run `python3 results/verify.py` to cross-check the rounded table against [paired
 
 The [build guide](tools/README.md) includes the pinned source, the [grid merge patch](tools/block_merge.patch), an optional cuSOLVER timer, and a launcher for fresh single points. Start with H₂O to check the installation, GaAs for SOC, and GEL for a second material with the dispatch issue. The preparation script reconstructs the public examples and verifies the measured input hashes. On one V100, GEL took 202.12 s at the fork default and 34.87 / 34.49 s with GPU diagonalization enabled. Test both paths before overriding the threshold on new hardware.
 
-The reported 3.92× compares two complete configurations. The same-executable A/B/B/A test isolates the output change on a small SOC case. These ratios have different denominators.
+

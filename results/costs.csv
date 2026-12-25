@@ -1,0 +1,12 @@
+resource,group,status,count,CNY
+job,SOC CPU reference,Finished,1,11.01
+job,SOC GPU completed,Finished,1,13.85
+job,SOC GPU early stops,Stopped,2,6.00
+job,Build and hardware probes,Finished,3,0.57
+job,Build and hardware probes,Stopped,1,0.00
+job,Build and hardware probes,Failed,3,0.60
+job,Other official references,Finished,4,2.80
+job,One GPU experiments,Finished,5,4.93
+job,One GPU experiments,Failed,1,0.40
+job,Other four GPU experiments,Finished,3,11.06
+sandbox,Build sandbox,Closed,1,1.85

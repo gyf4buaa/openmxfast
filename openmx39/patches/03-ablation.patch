@@ -1,0 +1,28 @@
+--- a/slab_screen.h
++++ b/slab_screen.h
+@@ -37,16 +37,24 @@
+  for(int a=1;a<=366;a++){s+=dos[a];if(dos[a]>0.)pos+=dos[a];}
+  if(!(s>0.) || fabs(s-sumdw)>1.e-4)p15_guard_die("Mulliken DOS and Fermi derivative disagree");
+  int n=P15NZ,b=P15HALF;
+  double u=rtv[3][3],sigma=1.7,limit=1.6;
++ int study=(p15mask>>17)&31;
++ if(study && (study&(study-1)))p15_guard_die("choose one slab perturbation");
++ if(study==4)sigma=1.0;
++ if(study==8)sigma=2.6;
++ if(!me)printf("P15study variant=%d sigma=%.6g\n",study,sigma);
+  p15cx coeff[2*P15NZ-1],mat[P15NZ*P15NZ];
+  for(int k=-2*b;k<=2*b;k++){
+   p15cx z=0.;
+   for(int i=1;i<=366;i++){
+    double phi=-2.*PI*k*Gxyz[i][3]/tv[3][3];
+-   if(dos[i]>0.)z+=dos[i]*(cos(phi)+I*sin(phi));
++   if(study==2)z+=(pos/366.)*(cos(phi)+I*sin(phi));
++   else if(dos[i]>0.)z+=dos[i]*(cos(phi)+I*sin(phi));
+   }
+   coeff[k+2*b]=z*(s/pos*exp(-0.5*k*k*u*u*sigma*sigma)/Cell_Volume);
++  if(study==1 && k)coeff[k+2*b]=0.;
++  if(study==16)coeff[k+2*b]*=0.5;
+  }
+  int rank,ranks;
+  MPI_Comm_rank(mpi_comm_level1,&rank);MPI_Comm_size(mpi_comm_level1,&ranks);
+  int start=((rank*Ngrid2*Ngrid3+ranks-1)/ranks)*Ngrid1;

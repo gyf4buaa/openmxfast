@@ -1,0 +1,13 @@
+id,timer,calls,seconds
+gammaA-R,Set_Hamiltonian,65,310.21154
+gammaA-R,diagonalization,65,288.70282
+gammaA-R,Set_Density_Grid,66,105.96579
+gammaA-R,Mixing_DM,66,23.58755
+scale-X64,Set_Hamiltonian,26,29.44072
+scale-X64,diagonalization,26,109.62813
+scale-X64,Set_Density_Grid,27,23.12168
+scale-X64,Mixing_DM,27,6.24957
+scalar-stock,Set_Hamiltonian,65,306.55797
+scalar-stock,diagonalization,65,285.89063
+scalar-stock,Set_Density_Grid,66,107.00125
+scalar-stock,Mixing_DM,66,23.47283

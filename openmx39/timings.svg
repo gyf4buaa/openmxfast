@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 516" role="img" aria-labelledby="heading detail">
+<title id="heading">Cold starts on 64 MPI ranks, IrTe2, 366 atoms, no SOC</title>
+<desc id="detail">Stock takes 65 iterations, stage E takes 31. In the separate screening test, a uniform response needs 97 iterations.</desc>
+<rect width="1000" height="516" fill="#f7f9fc" rx="14"/>
+<g font-family="Arial, Helvetica, sans-serif" fill="#182e49" style="font-variant-numeric:tabular-nums">
+<text x="26" y="37" font-size="21" font-weight="700" text-anchor="start" fill="#182e49">A   |   Same node, alternating stock and stage E</text>
+<text x="840" y="37" font-size="14" font-weight="700" text-anchor="end" fill="#182e49">WALL (s)</text>
+<text x="965" y="37" font-size="14" font-weight="700" text-anchor="end" fill="#182e49">SCF STEPS</text>
+<text x="26" y="80" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">A1   Stock</text>
+<rect x="222" y="64" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="64" width="487.79" height="19" rx="4" fill="#496a91"/>
+<text x="840" y="80" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">825.94</text>
+<text x="965" y="80" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">65</text>
+<text x="26" y="123" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">B1   Optimized</text>
+<rect x="222" y="107" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="107" width="161.34" height="19" rx="4" fill="#007968"/>
+<text x="840" y="123" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">273.18</text>
+<text x="965" y="123" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">31</text>
+<text x="26" y="166" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">B2   Optimized</text>
+<rect x="222" y="150" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="150" width="161.20" height="19" rx="4" fill="#007968"/>
+<text x="840" y="166" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">272.95</text>
+<text x="965" y="166" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">31</text>
+<text x="26" y="209" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">A2   Stock</text>
+<rect x="222" y="193" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="193" width="483.09" height="19" rx="4" fill="#496a91"/>
+<text x="840" y="209" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">817.97</text>
+<text x="965" y="209" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">65</text>
+<path d="M26 238 H974" stroke="#c7d4e2"/>
+<text x="26" y="275" font-size="21" font-weight="700" text-anchor="start" fill="#182e49">B   |   Same binary, varying the screening model</text>
+<text x="840" y="275" font-size="14" font-weight="700" text-anchor="end" fill="#182e49">WALL (s)</text>
+<text x="965" y="275" font-size="14" font-weight="700" text-anchor="end" fill="#182e49">SCF STEPS</text>
+<text x="26" y="318" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">Off</text>
+<rect x="222" y="302" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="302" width="270.85" height="19" rx="4" fill="#496a91"/>
+<text x="840" y="318" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">458.60</text>
+<text x="965" y="318" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">65</text>
+<text x="26" y="361" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">Layer response</text>
+<rect x="222" y="345" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="345" width="154.38" height="19" rx="4" fill="#007968"/>
+<text x="840" y="361" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">261.41</text>
+<text x="965" y="361" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">31</text>
+<text x="26" y="404" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">Half strength</text>
+<rect x="222" y="388" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="388" width="140.57" height="19" rx="4" fill="#007968"/>
+<text x="840" y="404" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">238.02</text>
+<text x="965" y="404" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">26</text>
+<text x="26" y="447" font-size="17" font-weight="400" text-anchor="start" fill="#182e49">Uniform bulk</text>
+<rect x="222" y="431" width="502" height="19" rx="4" fill="#e7edf3"/>
+<rect x="222" y="431" width="397.50" height="19" rx="4" fill="#b25a17"/>
+<text x="840" y="447" font-size="18" font-weight="700" text-anchor="end" fill="#182e49">673.05</text>
+<text x="965" y="447" font-size="18" font-weight="500" text-anchor="end" fill="#182e49">97</text>
+<text x="26" y="493" font-size="16" font-weight="400" text-anchor="start" fill="#465f77">Two separate jobs  /  366 atoms  /  no SOC  /  64 MPI ranks  /  common wall-time scale from 0 to 850 s</text>
+</g></svg>

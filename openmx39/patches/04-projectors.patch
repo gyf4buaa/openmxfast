@@ -1,0 +1,312 @@
+--- a/Force.c
++++ b/Force.c
+@@ -14,8 +14,9 @@
+ #include <stdlib.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #define  measure_time   0
+@@ -822,8 +823,9 @@
+ 
+   } /* #pragma omp parallel */
+ 
+   dtime(&etime);
++  p15_add(46,etime-stime);
+   if(myid==0 && measure_time){
+     printf("Time for force#1=%18.5f\n",etime-stime);fflush(stdout);
+   } 
+ 
+@@ -1439,8 +1441,9 @@
+ 
+   } /* #pragma omp parallel */
+ 
+   dtime(&etime);
++  p15_add(47,etime-stime);
+   if(myid==0 && measure_time){
+     printf("Time for force#2=%18.5f\n",etime-stime);fflush(stdout);
+   } 
+ 
+@@ -1460,8 +1463,9 @@
+ 
+   Force3();
+ 
+   dtime(&etime);
++  p15_add(48,etime-stime);
+   if(myid==0 && measure_time){
+     printf("Time for force#3=%18.5f\n",etime-stime);fflush(stdout);
+   } 
+ 
+@@ -1485,8 +1489,9 @@
+     Force4B(CDM0);
+   }
+ 
+   dtime(&etime);
++  p15_add(49,etime-stime);
+   if(myid==0 && measure_time){
+     printf("Time for force#4=%18.5f\n",etime-stime);fflush(stdout);
+   } 
+ 
+@@ -1564,8 +1569,9 @@
+ 
+   } /* #pragma omp parallel */
+ 
+   dtime(&etime);
++  p15_add(50,etime-stime);
+   if(myid==0 && measure_time){
+     printf("Time for force#5=%18.5f\n",etime-stime);fflush(stdout);
+   } 
+ 
+@@ -2008,9 +2014,11 @@
+   /****************************************************
+                  Force arising from HNL
+   ****************************************************/
+ 
++  {double p15th=MPI_Wtime();
+   Force_HNL(CDM0, iDM0);
++  p15_add(51,MPI_Wtime()-p15th);}
+ 
+   /****************************************************
+         Force arising from the penalty functional 
+         to create a core hole 
+@@ -6729,8 +6737,11 @@
+ 	      sumx = 0.0;
+ 	      sumy = 0.0;
+ 	      sumz = 0.0;
+ 
++            if(p15mask&8388608)
++              p15_fdot(DS_VNA1[1][Mc_AN][k][m],DS_VNA1[2][Mc_AN][k][m],DS_VNA1[3][Mc_AN][k][m],DS_VNA1[0][Mj_AN2][kl][n],num_projectors,1.,&sumx,&sumy,&sumz);
++            else
+ 	      for (l=0; l<num_projectors; l++){
+ 		sumx += DS_VNA1[1][Mc_AN][k][m][l]*DS_VNA1[0][Mj_AN2][kl][n][l];
+ 		sumy += DS_VNA1[2][Mc_AN][k][m][l]*DS_VNA1[0][Mj_AN2][kl][n][l];
+ 		sumz += DS_VNA1[3][Mc_AN][k][m][l]*DS_VNA1[0][Mj_AN2][kl][n][l];
+@@ -6798,8 +6809,11 @@
+               Mj_AN2 = Matomnum+1; 
+ 	      kl = RMI1[Mc_AN][0][q_AN];
+             }
+ 
++            if(p15mask&8388608)
++              p15_fdot(DS_VNA1[1][Mj_AN2][kl][n],DS_VNA1[2][Mj_AN2][kl][n],DS_VNA1[3][Mj_AN2][kl][n],DS_VNA1[0][Mc_AN][0][m],num_projectors,-1.,&sumx,&sumy,&sumz);
++            else
+ 	    for (l=0; l<num_projectors; l++){
+ 	      sumx -= DS_VNA1[0][Mc_AN][0][m][l]*DS_VNA1[1][Mj_AN2][kl][n][l];
+ 	      sumy -= DS_VNA1[0][Mc_AN][0][m][l]*DS_VNA1[2][Mj_AN2][kl][n][l];
+ 	      sumz -= DS_VNA1[0][Mc_AN][0][m][l]*DS_VNA1[3][Mj_AN2][kl][n][l];
+@@ -6837,8 +6851,11 @@
+ 	  sumx = 0.0;
+ 	  sumy = 0.0;
+ 	  sumz = 0.0;
+ 
++            if(p15mask&8388608)
++              p15_fdot(DS_VNA1[1][Matomnum+1][kl1][m],DS_VNA1[2][Matomnum+1][kl1][m],DS_VNA1[3][Matomnum+1][kl1][m],DS_VNA1[0][Matomnum+1][kl2][n],num_projectors,-1.,&sumx,&sumy,&sumz);
++            else
+           for (l=0; l<num_projectors; l++){
+ 	    sumx -= DS_VNA1[1][Matomnum+1][kl1][m][l]*DS_VNA1[0][Matomnum+1][kl2][n][l];
+ 	    sumy -= DS_VNA1[2][Matomnum+1][kl1][m][l]*DS_VNA1[0][Matomnum+1][kl2][n][l];
+ 	    sumz -= DS_VNA1[3][Matomnum+1][kl1][m][l]*DS_VNA1[0][Matomnum+1][kl2][n][l];
+@@ -6871,8 +6888,11 @@
+ 	    sumx = 0.0;
+ 	    sumy = 0.0;
+ 	    sumz = 0.0;
+ 
++            if(p15mask&8388608)
++              p15_fdot(DS_VNA1[1][Matomnum+1][kl2][n],DS_VNA1[2][Matomnum+1][kl2][n],DS_VNA1[3][Matomnum+1][kl2][n],DS_VNA1[0][Matomnum+1][kl1][m],num_projectors,-1.,&sumx,&sumy,&sumz);
++            else
+ 	    for (l=0; l<num_projectors; l++){
+ 	      sumx -= DS_VNA1[0][Matomnum+1][kl1][m][l]*DS_VNA1[1][Matomnum+1][kl2][n][l];
+ 	      sumy -= DS_VNA1[0][Matomnum+1][kl1][m][l]*DS_VNA1[2][Matomnum+1][kl2][n][l];
+ 	      sumz -= DS_VNA1[0][Matomnum+1][kl1][m][l]*DS_VNA1[3][Matomnum+1][kl2][n][l];
+--- a/kernels.c
++++ b/kernels.c
+@@ -142,4 +142,6 @@
+   }
+  }
+  free(ff);
+ }
++
++#include "p15_projector.h"
+--- a/p15.h
++++ b/p15.h
+@@ -1,8 +1,11 @@
+ /* P15, OpenMX 3.9. All new files under GPLv3. One OMP thread per MPI rank. */
+ #ifndef P15_H
+ #define P15_H
+ extern int p15mask;
++void p15_vna(Type_DS_VNA**,Type_DS_VNA**,int,int,int,int*,int*,double**,double**,int);
++void p15_fdot(Type_DS_VNA*,Type_DS_VNA*,Type_DS_VNA*,Type_DS_VNA*,int,double,double*,double*,double*);
++
+ void p15_init(void);
+ void p15_finish(void);
+ void p15_count(int,long long);
+ void p15_mark(int);
+--- /dev/null
++++ b/p15_projector.h
+@@ -0,0 +1,75 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * P15 Stage J. DS_VNA is float in the original OpenMX 3.9 sources.
++ * The uncast products here use exactly the same operand type. Convert
++ * products to double BEFORE any accumulation, without mixed-precision BLAS.
++ */
++static inline __m512d p15_wproduct(__m256 x,__m256 y){
++ return _mm512_cvtps_pd(_mm256_mul_ps(x,y));
++}
++/* One of 19/29 left orbitals, up to 4 vectors across the second orbital.
++ * Preserve both the order of each chemical projector group and the order
++ * of adding the weighted groups. No FMA contraction in this translation unit.
++ */
++#define P15_VNA_GROUPS(nv) { \
++  for(int i=0;i<na;i++){ \
++    __m512d s[nv]; \
++    _Pragma("unroll") \
++    for(int v=0;v<nv;v++)s[v]=_mm512_setzero_pd(); \
++    int k=0; \
++    for(int g=0;g<ng;g++){ \
++      int ell=ls[g],end=k+2*ell+1; \
++      __m512d e=_mm512_set1_pd(en[ell][rs[g]]); \
++      __m512d d[nv]; \
++      _Pragma("unroll") \
++      for(int v=0;v<nv;v++)d[v]=_mm512_setzero_pd(); \
++      for(;k<end;k++){ \
++        __m256 xv=_mm256_set1_ps(x[i][k]); \
++        _Pragma("unroll") \
++        for(int v=0;v<nv;v++)d[v]=_mm512_add_pd(d[v],p15_wproduct(xv,_mm256_load_ps(&yt[k][8*v]))); \
++      } \
++      _Pragma("unroll") \
++      for(int v=0;v<nv;v++)s[v]=_mm512_add_pd(s[v],_mm512_mul_pd(e,d[v])); \
++    } \
++    _Pragma("unroll") \
++    for(int v=0;v<nv;v++){ \
++      int nrem=nb-8*v; \
++      if(nrem>0){ \
++        __mmask8 valid=nrem>=8?0xff:(1u<<nrem)-1; \
++        double *dst=h[i]+v*8; \
++        if(add)s[v]=_mm512_add_pd(_mm512_maskz_loadu_pd(valid,dst),s[v]); \
++        _mm512_mask_storeu_pd(dst,valid,s[v]); \
++      } \
++    } \
++  } \
++}
++void p15_vna(Type_DS_VNA **x, Type_DS_VNA **y, int na, int nb, int ng,
++             int *ls,int *rs,double **en,double **h,int add){
++ __attribute__((aligned(64))) float yt[1200][32];
++ int count=0;
++ for(int g=0;g<ng;g++)count+=2*ls[g]+1;
++ for(int k=0;k<count;k++){
++  int j=0;
++  for(;j<nb;j++)yt[k][j]=y[j][k];
++  for(;j<32;j++)yt[k][j]=0.f;
++ }
++ if(nb<=24)P15_VNA_GROUPS(3)
++ else P15_VNA_GROUPS(4)
++}
++#undef P15_VNA_GROUPS
++/* Force path only. Three products per common projector value. The order
++ * of FP64 reductions changes, and therefore must pass a separate force test.
++ */
++void p15_fdot(Type_DS_VNA *x,Type_DS_VNA *y,Type_DS_VNA *z,Type_DS_VNA *b,
++              int length,double sign,double *sx,double *sy,double *sz){
++ __m512d a0=_mm512_setzero_pd(),a1=a0,a2=a0;
++ int k=0;
++ for(;k+8<=length;k+=8){
++  __m256 v=_mm256_loadu_ps(b+k);
++  a0=_mm512_add_pd(a0,p15_wproduct(v,_mm256_loadu_ps(x+k)));
++  a1=_mm512_add_pd(a1,p15_wproduct(v,_mm256_loadu_ps(y+k)));
++  a2=_mm512_add_pd(a2,p15_wproduct(v,_mm256_loadu_ps(z+k)));
++ }
++ double dx=_mm512_reduce_add_pd(a0),dy=_mm512_reduce_add_pd(a1),dz=_mm512_reduce_add_pd(a2);
++ for(;k<length;k++){dx+=x[k]*b[k];dy+=y[k]*b[k];dz+=z[k]*b[k];}
++ *sx=sign*dx;*sy=sign*dy;*sz=sign*dz;
++}
+--- a/Set_ProExpn_VNA.c
++++ b/Set_ProExpn_VNA.c
+@@ -105,8 +105,9 @@
+   MPI_Comm_size(mpi_comm_level1,&numprocs);
+   MPI_Comm_rank(mpi_comm_level1,&myid);
+ 
+   dtime(&TStime);
++  double p15tvstart=MPI_Wtime();
+ 
+   /****************************************************
+                  allocation of arrays:
+   ****************************************************/
+@@ -960,8 +961,9 @@
+   *******************************************************
+   *******************************************************/
+ 
+   MPI_Barrier(mpi_comm_level1);
++  double p15tvna=MPI_Wtime();p15_add(54,p15tvna-p15tvstart);
+   if (measure_time) dtime(&stime);
+ 
+   /* allocation of array */
+ 
+@@ -1154,8 +1156,16 @@
+ 		wakg = WhatSpecies[kg];
+ 		kl = RMI1[Mc_AN][j][k];
+ 
+ 		if (0<=kl){
++        if((p15mask&4194304) && omp_get_max_threads()==1 &&
++           Spe_Total_NO[Cwan]<=32 && Spe_Total_NO[Hwan]<=32 &&
++           List_YOUSO[34]==12 && List_YOUSO[35]>=0 && List_YOUSO[35]<=9){
++          p15_vna(DS_VNA[0][Mc_AN][k],DS_VNA[0][Matomnum+1][kl],
++                  Spe_Total_NO[Cwan],Spe_Total_NO[Hwan],Num_RVNA,
++                  VNA_List,VNA_List2,VNA_proj_ene[wakg],NLH,k!=0);
++          continue;
++        }
+ #pragma omp parallel for private(m, n, sum, L ,L1, GL, Mul1, ene, L2 ,tmp0, L3) default(shared) if(Spe_Total_NO[Cwan] > 8)
+ 		  for (m=0; m<Spe_Total_NO[Cwan]; m++){
+ 		    for (n=0; n<Spe_Total_NO[Hwan]; n++){
+ 
+@@ -1266,8 +1276,9 @@
+     multiplying overlap integrals WITHOUT COMMUNICATION
+   *******************************************************
+   *******************************************************/
+   
++  p15_add(52,MPI_Wtime()-p15tvna);p15tvna=MPI_Wtime();
+   if (measure_time) dtime(&stime);
+   
+ #pragma omp parallel shared(List_YOUSO,time_per_atom,HVNA,Dis,DS_VNA,VNA_proj_ene,VNA_List2,VNA_List,Num_RVNA,Spe_Total_NO,RMI1,F_G2M,natn,Spe_Atom_Cut1,FNAN,WhatSpecies,M2G,Matomnum) 
+   {         
+@@ -1319,8 +1330,16 @@
+ 	    wakg = WhatSpecies[kg];
+ 	    kl = RMI1[Mc_AN][j][k];
+ 
+ 	    if (0<=kl){
++        if((p15mask&4194304) && omp_get_max_threads()==1 &&
++           Spe_Total_NO[Cwan]<=32 && Spe_Total_NO[Hwan]<=32 &&
++           List_YOUSO[34]==12 && List_YOUSO[35]>=0 && List_YOUSO[35]<=9){
++          p15_vna(DS_VNA[0][Mc_AN][k],DS_VNA[0][Mj_AN][kl],
++                  Spe_Total_NO[Cwan],Spe_Total_NO[Hwan],Num_RVNA,
++                  VNA_List,VNA_List2,VNA_proj_ene[wakg],NLH,k!=0);
++          continue;
++        }
+ 
+ 	      for (m=0; m<Spe_Total_NO[Cwan]; m++){
+ 		for (n=0; n<Spe_Total_NO[Hwan]; n++){
+ 
+@@ -1383,8 +1402,9 @@
+ 
+ #pragma omp flush(HVNA)
+ 
+   } /* #pragma omp parallel */
++  p15_add(53,MPI_Wtime()-p15tvna);
+ 
+   if (measure_time){
+     dtime(&etime);
+     time5 += etime - stime;
+--- a/stats.c
++++ b/stats.c
+@@ -9,9 +9,9 @@
+ int p15mask=0;
+ static int me,on=0;
+ static struct { double t; long long calls,bytes; } rec[60];
+ static const char *names[]={"other","Hpre","Vpot","Vgrid","Hwait","Dgrid","Drest","Sdiag","transform","ELPA","back","redistribute","DM","DM_reduce","Dprep","DM_local","DM_other","Hpack","Dpack","NCcombine","evOther",
+-"NumOLG","pairs","GridNA","sizeH","MaxN","n","scf","MPI_Barrier","MPI_Allreduce","MPI_Bcast","MPI_Isend","MPI_Irecv","MPI_Recv","MPI_Wait","MPI_Waitall","MPI_Alltoallv","MPI_Alltoall","MPI_Send","MPI_Reduce","MPI_Allgatherv","MPI_Waitany","MPI_Allgather","MPI_Sendrecv","MPI_Gatherv","MPI_Scatterv","p15gpu","gpucopy","gpueig","gpuX","gpuY","gpuP","packDM","unpackDM","res1","ImNL_hit","shared_C_bytes","owned_DM_pairs","slab_init","slab_update"};
++"NumOLG","pairs","GridNA","sizeH","MaxN","n","scf","MPI_Barrier","MPI_Allreduce","MPI_Bcast","MPI_Isend","MPI_Irecv","MPI_Recv","MPI_Wait","MPI_Waitall","MPI_Alltoallv","MPI_Alltoall","MPI_Send","MPI_Reduce","MPI_Allgatherv","MPI_Waitany","MPI_Allgather","MPI_Sendrecv","MPI_Gatherv","MPI_Scatterv","Force1","Force2","Force3","Force4","Force5","ForceHNL","VNAremote","VNAlocal","VNAsetup","ImNL_hit","shared_C_bytes","owned_DM_pairs","slab_init","slab_update"};
+ static double last=0;
+ void p15_init(void){
+  MPI_Comm_rank(MPI_COMM_WORLD,&me);
+  if(getenv("P15"))p15mask=atoi(getenv("P15"));

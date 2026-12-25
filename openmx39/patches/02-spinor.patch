@@ -1,0 +1,319 @@
+--- a/Cluster_DFT_NonCol.c
++++ b/Cluster_DFT_NonCol.c
+@@ -16,10 +16,13 @@
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
+ #include "p15.h"
++#include "p15_shared.h"
++#include "p15_nc_owner.h"
+ #include "p15_soc.h"
+ #include "p15_tr.h"
++#include "p15_pair_check.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #define  measure_time   0
+@@ -499,8 +502,19 @@
+   double p15_pack_t=MPI_Wtime();
+   Hamiltonian_Cluster_NC_Hs2( rHs11, rHs22, rHs12, iHs11, iHs22, iHs12, Hs2 );
+   p15_add(19,MPI_Wtime()-p15_pack_t);
+ 
++  static int p15_late_checked=0;
++  dcomplex *p15_raw=NULL;
++  if((p15mask&65536) && scf_eigen_lib_flag==1 && !strcasecmp(mode,"scf") &&
++     (SCF_iter==1 || (SCF_iter>=9 && NormRD[0]<1.e-9 && !p15_late_checked))){
++    if(SCF_iter>1)p15_late_checked=1;
++    size_t bytes=(size_t)na_rows2*na_cols2*sizeof(dcomplex);
++    p15_raw=malloc(bytes);
++    if(!p15_raw)MPI_Abort(mpi_comm_level1,76);
++    memcpy(p15_raw,Hs2,bytes);
++  }
++
+   MPI_Comm_split(mpi_comm_level1,my_pcol2,my_prow2,&mpi_comm_rows);
+   MPI_Comm_split(mpi_comm_level1,my_prow2,my_pcol2,&mpi_comm_cols);
+ 
+   mpi_comm_rows_int = MPI_Comm_c2f(mpi_comm_rows);
+@@ -522,8 +536,10 @@
+         &mpi_comm_rows_int, &mpi_comm_cols_int, &mpiworld );
+ 
+ #endif
+   }
++
++  if(p15_raw)p15_pair_check(SCF_iter,n2,MaxN,p15_raw,Cs2,ko,mpi_comm_rows_int,mpi_comm_cols_int);
+ 
+   MPI_Comm_free(&mpi_comm_rows);
+   MPI_Comm_free(&mpi_comm_cols);
+   
+@@ -915,8 +931,10 @@
+     if (measure_time) dtime(&stime);
+ 
+     /* DM */
+ 
++    double p15_whole=MPI_Wtime();
++    if(!(p15mask&16384) || !p15_nc_owner(myid,numprocs,n,is2,ie2,MP,ko,EVec1,CDM,iDM[0],mpi_comm_level1)){
+     time6 += Calc_DM_Cluster_non_collinear_ScaLAPACK( 1, myid, numprocs, size_H1, is2, ie2, MP, n, n2,
+                                                       CDM, iDM[0], EDM, ko, DM1, Work1, EVec1);
+ 
+     time6 += Calc_DM_Cluster_non_collinear_ScaLAPACK( 2, myid, numprocs, size_H1, is2, ie2, MP, n, n2,
+@@ -933,8 +951,10 @@
+ 
+     time6 += Calc_DM_Cluster_non_collinear_ScaLAPACK( 6, myid, numprocs, size_H1, is2, ie2, MP, n, n2,
+                                                       CDM, iDM[0], EDM, ko, DM1, Work1, EVec1);
+ 
++    }
++    p15_add(12,MPI_Wtime()-p15_whole);
+     /* EDM */
+ 
+     if (Cnt_switch==1){
+ 
+--- a/DIIS_Mixing_Rhok.c
++++ b/DIIS_Mixing_Rhok.c
+@@ -568,9 +568,9 @@
+ 
+       } /* pSCF_iter */
+ 
+       /* Unmodified Gram matrix and convergence norm. Precondition only the new direction. */
+-      if(p15mask&32768)p15_correct(0,NormRD[0]>1.,Re_OptRhok[0],Im_OptRhok[0],
++      if(p15mask&32768)p15_charge(0,NormRD[0]>1.,Re_OptRhok,Im_OptRhok,
+           NULL,NULL,Kerker_weight,GNs);
+       /* Correction by optimized residual rho */
+ 
+       for (spin=0; spin<spinmax; spin++){
+--- a/Kerker_Mixing_Rhok.c
++++ b/Kerker_Mixing_Rhok.c
+@@ -341,10 +341,10 @@
+       SCF_RENZOKU = -1;
+     }
+ 
+     Mix_wgt = Mixing_weight;
+-    if(p15mask&32768)p15_correct(1,0,ReRhok[0][0],ImRhok[0][0],
+-        ReRhok[1][0],ImRhok[1][0],Kerker_weight,GNs);
++    if(p15mask&32768)p15_charge(1,0,ReRhok[0],ImRhok[0],
++        ReRhok[1],ImRhok[1],Kerker_weight,GNs);
+   }
+ 
+   /****************************************************
+                         Mixing
+--- a/p15.h
++++ b/p15.h
+@@ -12,5 +12,6 @@
+ void p15_dm(int,int,int,int,int,int*,double*,double*,dcomplex*);
+ int p15_need_screen(void);
+ void p15_install(double*,double);
+ void p15_correct(int,int,double*,double*,double*,double*,double*,int);
++void p15_charge(int,int,double**,double**,double**,double**,double*,int);
+ #endif
+--- /dev/null
++++ b/p15_nc_owner.h
+@@ -0,0 +1,93 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * Single-node spinor density matrices. Native pattern, all complex channels.
++ * C is state major when received. Convert rows of AO coefficients to
++ * interleaved (Re,Im). Conjugate the first factor as in OpenMX.
++ * No time-reversal projection. The post-SCF EDM still uses native flags.
++ */
++static int p15_nc_owner(int rank,int ranks,int n,int *first,int *last,int *mp,
++                  double *eig,dcomplex *v,double *****p,double *****ip,MPI_Comm mc){
++ if(SpinP_switch!=3 || !SO_switch || Solver!=2 || Cnt_switch || cal_partial_charge ||
++    core_hole_state_flag || Hub_U_switch || Scf_RestartFromFile || omp_get_max_threads()!=1 ||
++    ranks>256 || n!=6954 || atomnum!=366 || first[0]!=1 || last[ranks-1]>2*n)return 0;
++ for(int s=0;s<SpeciesNum;s++)if(Spe_Total_CNO[s]!=19)return 0;
++ int offsets[257]={0};
++ for(int r=0;r<ranks;r++){
++  if(first[r]>last[r] || (r && first[r]!=last[r-1]+1))return 0;
++  offsets[r+1]=offsets[r]+((last[r]-first[r]+4)/4)*4;
++ }
++ int ld=offsets[ranks],K=2*ld,width=last[rank]-first[rank]+1;
++ size_t cap=(size_t)(2*n)*(2*n+4*ranks)*2*sizeof(double);
++ double t=MPI_Wtime();
++ if(!p15_node_ready(rank,ranks,cap,mc))return 0;
++ double *cv=p15_node_mat;
++ for(int i=0;i<2*n;i++) {
++  double *dst=cv+(size_t)i*K+2*offsets[rank];
++  for(int j=0;j<width;j++){
++   dcomplex z=v[(size_t)j*(2*n)+i];
++   dst[2*j]=z.r;dst[2*j+1]=z.i;
++  }
++  for(int j=2*width;j<2*(offsets[rank+1]-offsets[rank]);j++)dst[j]=0.;
++ }
++ __sync_synchronize();MPI_Barrier(mc);__sync_synchronize();
++ p15_count(56,(long long)2*n*width*16);
++ p15_add(13,MPI_Wtime()-t);
++ t=MPI_Wtime();
++ int slab=p15_need_screen(),b=19;
++ if(slab && last[ranks-1]!=2*n)MPI_Abort(mc,92);
++ double *a=malloc((size_t)K*(6*b+1)*8);
++ if(!a)MPI_Abort(mc,93);
++ double *f=a+6*b*K,*dw=f+ld;
++ double proj[367]={0.},dose=0.;
++ memset(f,0,K*8);
++ for(int r=0;r<ranks;r++)for(int k=first[r];k<=last[r];k++){
++  int j=offsets[r]+k-first[r];
++  double x=(eig[k]-ChemP)*Beta;
++  if(x<=-60.)x=-60.;
++  if(x>=60.)x=60.;
++  double fk=FermiFunc_NC(x,k);
++  /* Same 1e-13 test used for NC flags 1-6 in upstream Cluster_DFT_NonCol.c. */
++  f[j]=fk>1.e-13?fk:0.;
++  dw[j]=Beta*fk*(1.-fk);
++  dose+=dw[j];
++ }
++ double out[4*19*19];
++ for(int m=1;m<=Matomnum;m++){
++  int atom=M2G[m];
++  for(int sp=0;sp<2;sp++)for(int i=0;i<b;i++){
++   double *row=cv+(size_t)(mp[atom]-1+i+n*sp)*K;
++   double *x=a+(2*sp*b+i)*K,*y=x+b*K,*z=a+((4+sp)*b+i)*K;
++   for(int j=0;j<ld;j++){
++    double r=row[2*j],q=row[2*j+1];
++    x[2*j]=r*f[j];x[2*j+1]=q*f[j];
++    y[2*j]=-q*f[j];y[2*j+1]=r*f[j];
++    if(slab){z[2*j]=r*dw[j];z[2*j+1]=q*dw[j];}
++   }
++  }
++  for(int h=0;h<=FNAN[atom];h++){
++   int next=natn[atom][h];
++   for(int sp=0;sp<2;sp++){
++    double *right=cv+(size_t)(mp[next]-1+n*sp)*K;
++    cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,(2+sp*2)*b,b,K,1.,a,K,right,K,0.,out,b);
++    for(int i=0;i<b;i++){
++     memcpy(p[sp][m][h][i],out+(2*sp*b+i)*b,b*8);
++     memcpy(ip[sp][m][h][i],out+((2*sp+1)*b+i)*b,b*8);
++     if(sp){
++      memcpy(p[2][m][h][i],out+i*b,b*8);
++      memcpy(p[3][m][h][i],out+(b+i)*b,b*8);
++     }
++    }
++    if(slab){
++     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,b,b,K,1.,a+(4+sp)*b*K,K,right,K,0.,out,b);
++     for(int i=0;i<b;i++)for(int j=0;j<b;j++)proj[atom]+=out[i*b+j]*OLP[0][m][h][i][j];
++    }
++   }
++   p15_count(57,1);
++  }
++ }
++ if(slab)p15_install(proj,dose);
++ free(a);
++ p15_add(15,MPI_Wtime()-t);t=MPI_Wtime();
++ __sync_synchronize();MPI_Barrier(mc);__sync_synchronize();
++ p15_add(13,MPI_Wtime()-t);
++ return 1;
++}
+--- /dev/null
++++ b/p15_pair_check.h
+@@ -0,0 +1,69 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * Measure the pre-ELPA spinor symmetry defect, raw/adjoint residuals and an
++ * independent Hermitian solve. No energy, occupation or orbital from the
++ * extra solve is ever fed into the SCF. All overhead stays inside the clock.
++ */
++extern void F77_NAME(pztranc,PZTRANC)(int*,int*,dcomplex*,dcomplex*,int*,int*,int*,
++                                      dcomplex*,dcomplex*,int*,int*,int*);
++static double p15_pair_dist(double *eig,int n){
++ double s=0.;
++ for(int i=1;i<n;i+=2){
++  double d=eig[i+1]-eig[i];
++  s+=2.*d*d;
++ }
++ return sqrt(s);
++}
++static double p15_pair_resid(int n,int m,dcomplex *h,dcomplex *u,double *eig,dcomplex *work){
++ dcomplex one={1.,0.},zero={0.,0.};
++ int ix=1;
++ F77_NAME(pzgemm,PZGEMM)("N","N",&n,&m,&n,(double*)&one,h,&ix,&ix,descH2,u,&ix,&ix,descC2,
++               (double*)&zero,work,&ix,&ix,descH2);
++ double local=0.,all=0.;
++ for(int j=0;j<na_cols2;j++){
++  int k=np_cols2*nblk2*(j/nblk2)+j%nblk2+my_pcol2*nblk2+1;
++  if(k>m)continue;
++  for(int i=0;i<na_rows2;i++){
++   int p=j*na_rows2+i;
++   double a=work[p].r-eig[k]*u[p].r,b=work[p].i-eig[k]*u[p].i;
++   local+=a*a+b*b;
++  }
++ }
++ MPI_Allreduce(&local,&all,1,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ return sqrt(all);
++}
++static void p15_pair_check(int iter,int n,int m,dcomplex *orig,dcomplex *u,double *eig,int mr,int mc){
++ int rank,ix=1;
++ MPI_Comm_rank(mpi_comm_level1,&rank);
++ double t=MPI_Wtime();
++ size_t L=(size_t)na_rows2*na_cols2;
++ dcomplex *adj=malloc(L*sizeof(dcomplex)),*work=malloc(L*sizeof(dcomplex));
++ dcomplex *aux=malloc(L*sizeof(dcomplex)),*y=malloc(L*sizeof(dcomplex));
++ double *ev=calloc(n+2,sizeof(double));
++ if(!adj||!work||!aux||!y||!ev)MPI_Abort(mpi_comm_level1,75);
++ dcomplex one={1.,0.},zero={0.,0.};
++ F77_NAME(pztranc,PZTRANC)(&n,&n,&one,orig,&ix,&ix,descH2,&zero,adj,&ix,&ix,descH2);
++ double s=0.,skew=0.;
++ for(size_t i=0;i<L;i++){
++  double r=orig[i].r-adj[i].r,a=orig[i].i-adj[i].i;
++  s+=r*r+a*a;
++  adj[i].r=0.5*(orig[i].r+adj[i].r);
++  adj[i].i=0.5*(orig[i].i+adj[i].i);
++ }
++ MPI_Allreduce(&s,&skew,1,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ double raw=p15_pair_resid(n,m,orig,u,eig,work);
++ double herm=p15_pair_resid(n,m,adj,u,eig,work);
++ memcpy(aux,adj,L*sizeof(dcomplex));
++ F77_NAME(solve_evp_complex,SOLVE_EVP_COMPLEX)(&n,&m,aux,&na_rows2,&ev[1],y,&na_rows2,&nblk2,&mr,&mc);
++ double replay=p15_pair_resid(n,m,adj,y,ev,work);
++ double dmax=0.;
++ for(int j=1;j<=m;j++)if(fabs(eig[j]-ev[j])>dmax)dmax=fabs(eig[j]-ev[j]);
++ free(adj);free(work);free(aux);free(y);free(orig);
++ double elapsed=MPI_Wtime()-t,dt;
++ MPI_Allreduce(&elapsed,&dt,1,MPI_DOUBLE,MPI_MAX,mpi_comm_level1);
++ if(!rank){
++  printf("P15pair iter=%d n=%d m=%d skew_F=%.12e R_raw_F=%.12e R_sym_F=%.12e R_control_F=%.12e pair_native=%.12e pair_control=%.12e max_shift=%.12e extra_s=%.9g\n",
++   iter,n,m,sqrt(skew),raw,herm,replay,p15_pair_dist(eig,m),p15_pair_dist(ev,m),dmax,dt);
++  fflush(stdout);
++ }
++ free(ev);
++}
+--- a/slab_screen.h
++++ b/slab_screen.h
+@@ -24,9 +24,9 @@
+  return (p15mask&32768) && !p15s.installed;
+ }
+ void p15_install(double *mull,double sumdw){
+  if(!p15_need_screen())return;
+- if(atomnum!=366 || SpinP_switch || SO_switch || Solver!=2 || Mixing_switch!=4 ||
++ if(atomnum!=366 || !((SpinP_switch==3 && SO_switch) || (!SpinP_switch && !SO_switch)) || Solver!=2 || Mixing_switch!=4 ||
+    Scf_RestartFromFile || Hub_U_switch || Cnt_switch || MD_switch!=0 ||
+    (p15mask&192) || Ngrid1!=280 || Ngrid2!=280 || Ngrid3!=315 ||
+    fabs(rtv[1][3])+fabs(rtv[2][3])+fabs(rtv[3][1])+fabs(rtv[3][2])>1.e-12 ||
+    fabs(rtv[3][3]-0.11083062386035043)>1.e-8 || !(Cell_Volume>0.))
+@@ -129,4 +129,31 @@
+   ri[k]=(kerker?xi[k]:0.)+scale*cimag(z);
+  }
+  p15_add(59,MPI_Wtime()-t);
+ }
++
++/* Add the same low-q correction to both diagonal components. The spin
++ * difference and both off-diagonal components are left alone. */
++void p15_charge(int kerker,int strong,double **rr,double **ri,double **xr,double **xi,double *w,int start){
++ if(!SpinP_switch){p15_correct(kerker,strong,rr[0],ri[0],kerker?xr[0]:NULL,kerker?xi[0]:NULL,w,start);return;}
++ if(!p15s.installed || SpinP_switch!=3)p15_guard_die("missing spinor screen");
++ double t=MPI_Wtime();
++ int n=P15NZ,nq=p15s.nq;
++ for(int i=0;i<nq*n;i++){
++  int k=p15s.offset[i];if(k<0)continue;
++  p15cx av=0.5*((rr[0][k]+rr[1][k])+I*(ri[0][k]+ri[1][k]));
++  if(kerker)av-=0.5*((xr[0][k]+xr[1][k])+I*(xi[0][k]+xi[1][k]));
++  else av/=w[k];
++  p15s.own[i]=av;
++ }
++ MPI_Allreduce((double*)p15s.own,(double*)p15s.all,2*nq*n,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ for(int i=0;i<nq*n;i++){
++  int k=p15s.offset[i];if(k<0)continue;
++  int offset=(i/n)*n;
++  p15cx z=0.;
++  for(int j=0;j<n;j++)z+=p15s.P[(offset+j)*n+i%n]*p15s.all[offset+j];
++  double scale=w[k]*((!kerker && strong)?w[k]:1.);
++  p15cx delta=z*scale-(kerker?1.:w[k])*p15s.own[i];
++  for(int sp=0;sp<2;sp++){rr[sp][k]+=creal(delta);ri[sp][k]+=cimag(delta);}
++ }
++ p15_add(59,MPI_Wtime()-t);
++}

@@ -2,6 +2,18 @@
 
 [English](README.md) · [计算时间线](results/campaign.csv) · [费用明细](results/costs.csv) · [构建和复测](tools/README.md) · [源码补丁](tools/block_merge.patch)
 
+## 第一轮 · OpenMX 3.9 的 SCF 预条件与 CPU 优化
+
+[中文研究报告](openmx39/README.zh-CN.md) · [六组源码补丁](openmx39/patches/) · [37 次 CPU 实测](openmx39/runs.csv) · [逐步收敛记录](openmx39/convergence.csv) · [复核脚本](openmx39/verify.py)
+
+366 原子 IrTe₂，无 SOC。**同一节点、固定 64 MPI 进程，完整计算快 3.01 倍**。两次原生与两次优化交错冷启动，平均用时从 **821.95 秒降到 273.07 秒**，SCF 从 65 步降到 31 步。四组交叉比较均通过总能与力验收。
+
+加入进程数调整后，跨作业测得 **4.37 倍**。开启 SOC 后，相对历史 CPU 基准测得 **4.59 倍**。报告也列出两次通过 SCF 停机判据却未通过精度验收的扩展基组试验。
+
+第一轮花费 [46.49 元](openmx39/costs.csv)，第二轮 [53.07 元](results/costs.csv)，两轮新增玻尔算力费合计 **99.56 元**，未计模型调用、人工和本地算力。两轮版本和基准不同，加速比不能相乘。
+
+## 第二轮 · OpenMX 4.0 的 GPU 性能与求解器选择
+
 **等一次密度泛函理论（DFT）计算跑完，AI 能把 OpenMX 优化到什么程度？**
 
 366 原子 IrTe₂ 开启自旋轨道耦合（SOC）后，官方 CPU 基准用了 **154.27 分钟**。在它运行期间，Codex 借助并行资源完成了另外 **46 次计算**。其中包括给输出模块打补丁后的交错复测、定位本征求解回退、换材料验证，以及同一套 366 原子 SOC 输入的四卡计算。GPU 比 CPU 晚启动约 84 分钟，仍提前约 **31 分钟**结束。

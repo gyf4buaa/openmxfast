@@ -2,6 +2,18 @@
 
 [中文报告 · AI 如何优化 DFT](README.zh-CN.md) · [Cost breakdown](results/costs.csv) · [Run timeline](results/campaign.csv) · [Reproduce the tests](tools/README.md) · [Source patch](tools/block_merge.patch)
 
+## Round 1 · SCF preconditioning and CPU kernels in OpenMX 3.9
+
+[Research report](openmx39/) · [Six source patches](openmx39/patches/) · [37 CPU runs](openmx39/runs.csv) · [SCF traces](openmx39/convergence.csv) · [Verify the results](openmx39/verify.py)
+
+For 366-atom IrTe₂ without SOC, **the full calculation ran 3.01× faster on the same node at 64 MPI ranks**. Four cold starts in A–B–B–A order cut mean wall time from **821.95 to 273.07 seconds** and SCF iterations from 65 to 31. All four cross-comparisons passed the energy and force checks.
+
+Changing the rank count as well gave **4.37×** across jobs. With SOC, the measured speedup was **4.59×** against a historical CPU run. The report includes two larger-basis trials that met the SCF stopping conditions but failed the accuracy checks.
+
+Incremental cloud compute came to **CNY 99.56** across both rounds, [46.49 in round 1](openmx39/costs.csv) and [53.07 in round 2](results/costs.csv). This excludes model usage, labor and local compute. The versions and baselines differ, so the speedups cannot be multiplied.
+
+## Round 2 · GPU performance and solver selection in OpenMX 4.0
+
 **What can an AI coding agent get done while one density functional theory (DFT) calculation runs?**
 
 A 366-atom IrTe₂ reference with spin–orbit coupling (SOC) took **154.27 minutes** on 64 CPU ranks. During that run, Codex ran **46 other calculations** on overlapping resources. It tested an output patch, identified a slow eigensolver choice, checked that finding on a second material and finished the same 366-atom SOC calculation on four V100s with **31 minutes to spare**.

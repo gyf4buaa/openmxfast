@@ -1,0 +1,182 @@
+--- a/p15.h
++++ b/p15.h
+@@ -1,8 +1,9 @@
+ /* P15, OpenMX 3.9. All new files under GPLv3. One OMP thread per MPI rank. */
+ #ifndef P15_H
+ #define P15_H
+ extern int p15mask;
++extern double p15_plane[315];
+ void p15_vna(Type_DS_VNA**,Type_DS_VNA**,int,int,int,int*,int*,double**,double**,int);
+ void p15_fdot(Type_DS_VNA*,Type_DS_VNA*,Type_DS_VNA*,Type_DS_VNA*,int,double,double*,double*,double*);
+ 
+ void p15_init(void);
+--- a/p15_shared.h
++++ b/p15_shared.h
+@@ -89,8 +89,10 @@
+  p15_count(56,(long long)n*width*8);
+  p15_add(13,MPI_Wtime()-t);
+  t=MPI_Wtime();
+  int slab=p15_need_screen();
++ int geometric=slab && (p15mask&134217728);
++ if(geometric)slab=0; /* No derivative block or spectral input to P. */
+  if(slab && (atomnum!=366 || last[ranks-1]!=n))MPI_Abort(mc,73);
+  double proj[367]={0.},dose=0.;
+  double *a=(double*)malloc((size_t)ld*((2+slab)*maxb+2)*8);
+  if(!a)MPI_Abort(mc,92);
+@@ -106,10 +108,18 @@
+   ef[j]=f[j]*eig[k];
+   if(slab)dose+=2.*Beta*f[j]*(1.-f[j]);
+  }
+  double out[3*32*32];
++ int direct=slab && (p15mask&16777216);
++ if(direct && (Ngrid3!=315 || SpinP_switch))MPI_Abort(mc,76);
++ double tproj=MPI_Wtime();
+  for(int m=1;m<=Matomnum;m++){
+   int atom=M2G[m],na=Spe_Total_CNO[WhatSpecies[atom]];
++  double *rhoz=NULL;
++  if(direct){
++   rhoz=calloc(GridN_Atom[atom],sizeof(double));
++   if(!rhoz)MPI_Abort(mc,76);
++  }
+   for(int i=0;i<na;i++){
+    double *row=cv+(size_t)(mp[atom]-1+i)*ld;
+    for(int j=0;j<ld;j++){
+     a[i*ld+j]=row[j]*f[j];
+@@ -125,12 +135,29 @@
+     if(slab)for(int j=0;j<nb;j++)proj[atom]+=out[(i+2*na)*nb+j]*OLP[0][m][h][i][j];
+     memcpy(p[0][m][h][i],out+i*nb,nb*8);
+     memcpy(w[0][m][h][i],out+(i+na)*nb,nb*8);
+    }
++   if(direct){
++    /* Reuse the third weighted block of the existing first-step GEMM.
++     * dN/dmu includes both spins. Sum the contributions by z before any
++     * MPI transfer. The usual density update is not modified. */
++    double *rows[32],**deriv=rows;
++    for(int i=0;i<na;i++)rows[i]=out+(i+2*na)*nb;
++    p15_rho(m,h,F_G2M[other],G2ID[other]==rank,NumOLG[m][h],na,nb,&deriv,&rhoz);
++   }
+    p15_count(57,1);
+   }
++  if(direct){
++   for(int i=0;i<GridN_Atom[atom];i++){
++    int iz=GridListAtom[m][i]%315;
++    if(iz<0)MPI_Abort(mc,77);
++    p15_plane[iz]+=rhoz[i]*GridVol;
++   }
++   free(rhoz);
++  }
+  }
+- if(slab)p15_install(proj,dose);
++ if(direct && !rank)printf("P15plane first_dm_inclusive=%.8f\n",MPI_Wtime()-tproj);
++ if(slab || geometric)p15_install(proj,dose);
+  free(a);
+  p15_add(15,MPI_Wtime()-t);
+  t=MPI_Wtime();
+  /* No rank reuses the buffer while another is still reading it. */
+--- a/slab_screen.h
++++ b/slab_screen.h
+@@ -7,9 +7,11 @@
+ #include <math.h>
+ #include <complex.h>
+ typedef double _Complex p15cx;
+ extern void zgesv_(int*,int*,p15cx*,int*,int*,p15cx*,int*,int*);
+-enum { P15NZ=29, P15HALF=14, P15MAXQ=1024 };
++enum { P15NZ=37, P15MAXQ=1024 };
++double p15_plane[315]={0.};
++static int p15_nz=29;
+ static struct {
+  int nq,installed;
+  double dose;
+  int *offset;
+@@ -32,13 +34,47 @@
+    fabs(rtv[3][3]-0.11083062386035043)>1.e-8 || !(Cell_Volume>0.))
+     p15_guard_die("expected 366 scalar Gamma in the supplied slab geometry");
+  double t=MPI_Wtime();
+  double dos[367],pos=0.,s=0.;
+- MPI_Allreduce(mull,dos,367,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ if(p15mask&134217728){
++  if(SpinP_switch || (p15mask&(16777216|(31<<17))))p15_guard_die("geometric controls");
++  double gmin=1.e100;
++  for(int i=1;i<=3;i++){
++   double u=0.;
++   for(int j=1;j<=3;j++)u+=rtv[i][j]*rtv[i][j];
++   if(u<gmin)gmin=u;
++  }
++  sumdw=Kerker_factor*Kerker_factor*gmin*Cell_Volume/(4.*PI);
++  for(int a=1;a<=366;a++)dos[a]=sumdw/366.;
++  if(!me)printf("P15nospectrum kerker_k0=%.15g effective_weight=%.15g\n",Kerker_factor*sqrt(gmin),sumdw);
++ }else MPI_Allreduce(mull,dos,367,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
+  for(int a=1;a<=366;a++){s+=dos[a];if(dos[a]>0.)pos+=dos[a];}
+  if(!(s>0.) || fabs(s-sumdw)>1.e-4)p15_guard_die("Mulliken DOS and Fermi derivative disagree");
+- int n=P15NZ,b=P15HALF;
+- double u=rtv[3][3],sigma=1.7,limit=1.6;
++ int direct=(p15mask&16777216)!=0;
++ int window=(p15mask>>25)&3;
++ if(window==3 || (direct && (SpinP_switch || (p15mask&(31<<17)))) ||
++    (window && (p15mask&(31<<17))))p15_guard_die("incompatible layer controls");
++ double u=rtv[3][3],sigma=1.7,limit=window==1?1.:window==2?2.:1.6;
++ int b=(int)floor(limit/u),n=2*b+1;
++ if(n>P15NZ || n<1)p15_guard_die("z response window");
++ p15_nz=n;
++ double grid[315],measure=0.;
++ if(direct){
++  MPI_Allreduce(p15_plane,grid,315,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++  for(int j=0;j<315;j++){
++   if(grid[j]<-s*1.e-11 || !isfinite(grid[j]))p15_guard_die("nonpositive LDOS");
++   measure+=grid[j];
++  }
++  if(!(fabs(measure/s-1.)<1.e-3))p15_guard_die("LDOS sum rule");
++  if(!me){
++   printf("P15plane integral=%.17g trace=%.17g rel_error=%.12e\n",measure,s,fabs(measure/s-1.));
++   FILE *fd=fopen("layer.dat","w");
++   if(!fd)p15_guard_die("layer.dat");
++   for(int j=0;j<315;j++)fprintf(fd,"%d %.17g\n",j,grid[j]);
++   fclose(fd);
++  }
++ }
++ if(!me)printf("P15window direct=%d limit=%.9g nz=%d\n",direct,limit,n);
+  int study=(p15mask>>17)&31;
+  if(study && (study&(study-1)))p15_guard_die("choose one slab perturbation");
+  if(study==4)sigma=1.0;
+  if(study==8)sigma=2.6;
+@@ -51,8 +87,18 @@
+    if(study==2)z+=(pos/366.)*(cos(phi)+I*sin(phi));
+    else if(dos[i]>0.)z+=dos[i]*(cos(phi)+I*sin(phi));
+   }
+   coeff[k+2*b]=z*(s/pos*exp(-0.5*k*k*u*u*sigma*sigma)/Cell_Volume);
++  if(direct){
++   p15cx response=0.;
++   for(int j=0;j<315;j++){
++    double theta=-2.*PI*k*j/315.;
++    response+=grid[j]*(cos(theta)+I*sin(theta));
++   }
++   /* Enforce the exact first-step thermodynamic trace only in this
++      preconditioner. No normalization of the physical density is applied. */
++   coeff[k+2*b]=response*(s/measure/Cell_Volume);
++  }
+   if(study==1 && k)coeff[k+2*b]=0.;
+   if(study==16)coeff[k+2*b]*=0.5;
+  }
+  int rank,ranks;
+@@ -120,9 +166,9 @@
+ void p15_correct(int kerker,int strong,double *rr,double *ri,double *xr,double *xi,double *w,int start){
+  if(!(p15mask&32768))return;
+  if(!p15s.installed)p15_guard_die("missing compatible shared density matrix");
+  double t=MPI_Wtime();
+- int n=P15NZ,nq=p15s.nq;
++ int n=p15_nz,nq=p15s.nq;
+  for(int i=0;i<nq*n;i++){
+   int k=p15s.offset[i];if(k<0)continue;
+   p15s.own[i]=kerker?(rr[k]-xr[k]+I*(ri[k]-xi[k])):((rr[k]+I*ri[k])/w[k]);
+  }
+@@ -144,9 +190,9 @@
+ void p15_charge(int kerker,int strong,double **rr,double **ri,double **xr,double **xi,double *w,int start){
+  if(!SpinP_switch){p15_correct(kerker,strong,rr[0],ri[0],kerker?xr[0]:NULL,kerker?xi[0]:NULL,w,start);return;}
+  if(!p15s.installed || SpinP_switch!=3)p15_guard_die("missing spinor screen");
+  double t=MPI_Wtime();
+- int n=P15NZ,nq=p15s.nq;
++ int n=p15_nz,nq=p15s.nq;
+  for(int i=0;i<nq*n;i++){
+   int k=p15s.offset[i];if(k<0)continue;
+   p15cx av=0.5*((rr[0][k]+rr[1][k])+I*(ri[0][k]+ri[1][k]));
+   if(kerker)av-=0.5*((xr[0][k]+xr[1][k])+I*(xi[0][k]+xi[1][k]));

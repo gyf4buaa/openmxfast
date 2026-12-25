@@ -1,0 +1,8 @@
+category,jobs,charged_s,CNY
+SOC_full_CPU,3,8526,9.93
+capture_calibration_and_terminal_CPU,8,2747,3.17
+compile_and_restore,19,4094,1.17
+device_workers_and_tests,8,1979,2.42
+integrated_GPU,2,833,4.16
+scalar_full_CPU,20,23005,25.64
+stopped_GPU,2,0,0.00

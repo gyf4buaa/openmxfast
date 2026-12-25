@@ -1,0 +1,132 @@
+[
+  {
+    "stage": "E",
+    "file": "01-slab-kernels.patch",
+    "sha256": "7b643ea318c17e1bdd94d64b0654b331d3894d47ca48f1dca170bc672d3a4792",
+    "before": {
+      "Cluster_DFT_Col.c": "6843d754a22877f3b98926dcd5f7ac24cc9fcb6acfba9f18a787bdc5839b073f",
+      "Cluster_DFT_NonCol.c": "e0b60af9cb52685e0b8cb8dff8254dfeebd1d6a82d437c86d78f97761d40abd9",
+      "DFT.c": "02789119d3dc9c02b6d830a2df94e06ad0dd3aa8618c22d60859b2a5de43e1cf",
+      "DIIS_Mixing_Rhok.c": "0a83f880dd3259aafa843558ef77ce524041376a9bb36a92cc4efdbfa2dfcdfa",
+      "elpa1.f90": "653fc0ce88599d44a748a900e7f63e6d066294a4f2f769a71bf4109b4226ae5f",
+      "Kerker_Mixing_Rhok.c": "83429574dada0c66d84f41061009a8aae3d32f177796e4b82334d69f00a4dc25",
+      "kernels.c": null,
+      "openmx.c": "ce69c1eb7b31d7771ecce3342718da1642d9c2edef15ebed704d3a3ce48d4c7b",
+      "p15.h": null,
+      "p15_shared.h": null,
+      "p15_soc.h": null,
+      "p15_tr.h": null,
+      "Set_Density_Grid.c": "92976ca400c3ea7a8580aeb7180dd44fb8f522fc18aa019b19e10dd38619d3f5",
+      "Set_Hamiltonian.c": "8b4d4fa6060652a2a0d6ddf6187612ab001ad10c2fafbec313f208efd69c9212",
+      "Set_Nonlocal.c": "112df756bcd985f586a1fd1d861492774f55db20b4144743bb571f1cef7fae2a",
+      "Set_OLP_Kin.c": "ec8996f6d0fd907ece6cce00ae9dd400a892fa8adfaeb7e3b8fd9ff1eb1f8f73",
+      "Set_ProExpn_VNA.c": "2d72d4ae0b26b846be0b69b4e0ffc72bc2d01ed35f1352640b589ed33fd34a17",
+      "slab_screen.h": null,
+      "stats.c": null
+    },
+    "after": {
+      "Cluster_DFT_Col.c": "7118195560c8714829f369ff4a49e43e98cd377a3cd1e121d7c8d6ae9b9344c5",
+      "Cluster_DFT_NonCol.c": "fb1e6330945ecb60169c7c3a066b0679292c3a8ff160dceb5a085e577e5e2f52",
+      "DFT.c": "6164a08f5dd96271f5095cd1106ce4a1d7dc1e266967cc053761c71a5ed9a28e",
+      "DIIS_Mixing_Rhok.c": "e1de2e7fc68b7a5dfb2c772bcda07b3c1520bcaf542e43fb797985d02bd11372",
+      "elpa1.f90": "963982188b1ce71a3165b82d468e3172c3bba94acb6a428c4a986f8fc58c2cea",
+      "Kerker_Mixing_Rhok.c": "04ac6ac27efc6cdc165665bbe96bcc679133eed72db13756a6a04d297b7e6bd4",
+      "kernels.c": "64c5357fe269b23d7a51b993f97c3ab94bd74657fbf6cc236a204294d702d8d8",
+      "openmx.c": "e052447c7f37b72f7f972bbc493bdaa11f0cd078b463ca2e2469205deb8feb59",
+      "p15.h": "3f3d029bc8dc47f0a00f4713c54cafebc4d1c80144cd7db2d99ae006a120b355",
+      "p15_shared.h": "c1efe43fd088f1abfc15f2d8266b2250b665946e0bf4a39ad07b0773b096e87e",
+      "p15_soc.h": "ed1b61cbada11387d8b1b8be645693b46dde3d30a991d003bba23f347b31de07",
+      "p15_tr.h": "d5bb30182ff36a60cf0db400bdaaa813f2d335a80376f1ae93ab9099e1e6fac2",
+      "Set_Density_Grid.c": "6f6b2b4011c262d23be15e5fce7e9034296116bf9a89fbd418f7b4919af48087",
+      "Set_Hamiltonian.c": "bf3a16ba1ae73cdfeea7606657841af11c6de73db98b834ca590a904fa17fcca",
+      "Set_Nonlocal.c": "c94b4000019e9aba28832b1431ed3250c3e25552d29884d0d76f66b5e08373aa",
+      "Set_OLP_Kin.c": "cddb3ffff309011a6d04dd7cba6a36771e4ab97e12d6af2c686c418fb411af21",
+      "Set_ProExpn_VNA.c": "fa1eb21f86410b060c639629b07308ccdb828db2e00f758a696fa8c923331b01",
+      "slab_screen.h": "bb62ed27f8800752cbf491baf7045aff74c6fd4f18ab41ad59d22a0fafa0d1d2",
+      "stats.c": "20ad356f5fad9be8aaac9948f1905b426e0c9f10d2d7da31d782e6e2a7fdaa43"
+    }
+  },
+  {
+    "stage": "G",
+    "file": "02-spinor.patch",
+    "sha256": "4bd1fa29c0c2a410dd923a6e1b644573a065e40daf643097ee43318ef79e97b2",
+    "before": {
+      "Cluster_DFT_NonCol.c": "fb1e6330945ecb60169c7c3a066b0679292c3a8ff160dceb5a085e577e5e2f52",
+      "DIIS_Mixing_Rhok.c": "e1de2e7fc68b7a5dfb2c772bcda07b3c1520bcaf542e43fb797985d02bd11372",
+      "Kerker_Mixing_Rhok.c": "04ac6ac27efc6cdc165665bbe96bcc679133eed72db13756a6a04d297b7e6bd4",
+      "p15.h": "3f3d029bc8dc47f0a00f4713c54cafebc4d1c80144cd7db2d99ae006a120b355",
+      "p15_nc_owner.h": null,
+      "p15_pair_check.h": null,
+      "slab_screen.h": "bb62ed27f8800752cbf491baf7045aff74c6fd4f18ab41ad59d22a0fafa0d1d2"
+    },
+    "after": {
+      "Cluster_DFT_NonCol.c": "d78417d0577f5449459ef4d1e2ae15acaa15e631dfe0828f5f52ebed8fe8497c",
+      "DIIS_Mixing_Rhok.c": "c1f00bf68ab9feb2766716479b72083d808c964133ff8d9105a27c2213897bc4",
+      "Kerker_Mixing_Rhok.c": "6627fc43cb7ba162e384e845101b790d78f119573d117e76c5e2e6a3aa8b911c",
+      "p15.h": "9959bd6a7c40aa8ab6fbf8f8e9e14d5b462c3cc6feef91981f4d6c87c565a5da",
+      "p15_nc_owner.h": "bea75a8403bd86201b5614b1da6f68df9540501f467860a80e9cdbf1841857c1",
+      "p15_pair_check.h": "25f71b2895c32dc930f3a6bd00cd064710cc8c1328a64b53bdaf10ea80a985f3",
+      "slab_screen.h": "01090e166ff09f0b1ad5fa2b86ca59bbe6855d19a388fa6fd83be92dedfc8ac9"
+    }
+  },
+  {
+    "stage": "H",
+    "file": "03-ablation.patch",
+    "sha256": "f8c8e500bc542884ffcd9b28646f08f98b5fcd00f5f2ac942510b8ca95b40707",
+    "before": {
+      "slab_screen.h": "01090e166ff09f0b1ad5fa2b86ca59bbe6855d19a388fa6fd83be92dedfc8ac9"
+    },
+    "after": {
+      "slab_screen.h": "a6309296845b0eeb6746fda1688b9e7a61d67c0bcff66cae04246e9b37460ee4"
+    }
+  },
+  {
+    "stage": "J",
+    "file": "04-projectors.patch",
+    "sha256": "a91f118b1de30be37ff94e90a6a140ca11d18c3676ff3423a28b9b0568763c06",
+    "before": {
+      "Force.c": "e9ad5e13c7c2875f46889bf38876909ab5179436c0876f934ad45c35f540dd17",
+      "kernels.c": "64c5357fe269b23d7a51b993f97c3ab94bd74657fbf6cc236a204294d702d8d8",
+      "p15.h": "9959bd6a7c40aa8ab6fbf8f8e9e14d5b462c3cc6feef91981f4d6c87c565a5da",
+      "p15_projector.h": null,
+      "Set_ProExpn_VNA.c": "fa1eb21f86410b060c639629b07308ccdb828db2e00f758a696fa8c923331b01",
+      "stats.c": "20ad356f5fad9be8aaac9948f1905b426e0c9f10d2d7da31d782e6e2a7fdaa43"
+    },
+    "after": {
+      "Force.c": "af2f171acb133c66959fbb7230849a1a06fc8c38aec56b19f8a3e1e7fae4c84c",
+      "kernels.c": "a04f49f40a1367dc164ce89385e142f560b90850b4b746a801259898e341bb0f",
+      "p15.h": "7da37219ce6b0a9fda18e8872531803fc2919ac12e990e2ffa1d3f89a5695041",
+      "p15_projector.h": "f43880d2dcbd83c67644ae000cc6a6a7a75c1179f9c092ed7f44de9ce8a5218b",
+      "Set_ProExpn_VNA.c": "e874021a572d63fed3cd4ba6ebf5808b93b1a64f802b331cd4bf57ffa97b79ed",
+      "stats.c": "ce9d8179a0c5e4737a920c1d8a0bcf8f62ae31cb59a4c4a7fcc6a94d47e4b3a0"
+    }
+  },
+  {
+    "stage": "K",
+    "file": "05-response-window.patch",
+    "sha256": "ab1764755e139c2c704c0be51c4ad941fedd21df63af53caa3944ecfe381e08c",
+    "before": {
+      "p15.h": "7da37219ce6b0a9fda18e8872531803fc2919ac12e990e2ffa1d3f89a5695041",
+      "p15_shared.h": "c1efe43fd088f1abfc15f2d8266b2250b665946e0bf4a39ad07b0773b096e87e",
+      "slab_screen.h": "a6309296845b0eeb6746fda1688b9e7a61d67c0bcff66cae04246e9b37460ee4"
+    },
+    "after": {
+      "p15.h": "7d502800011f50fd1901e9d672f4f0a27247c6f842eb62a4425936ebbd68ada3",
+      "p15_shared.h": "aecc0a392022b01eb9cd28be34179a05853c12a8e1fddfb53177f646af03b84b",
+      "slab_screen.h": "bbcd940e10f2d7b3475619ec6d63073cf128bb6931c42957905729a65bc424e3"
+    }
+  },
+  {
+    "stage": "P",
+    "file": "06-multiple-k.patch",
+    "sha256": "dac288a0d60d15f5e6503f66172c109dc5b3d9d55639b3138aeb5a11a8585f97",
+    "before": {
+      "Band_DFT_Col.c": "55ef144eb17fc70e4ca9c475e76b27d4bf485c93d21227048e7ab7b87bcdd2a6",
+      "slab_screen.h": "bbcd940e10f2d7b3475619ec6d63073cf128bb6931c42957905729a65bc424e3"
+    },
+    "after": {
+      "Band_DFT_Col.c": "1c92f25153ed2b4b4005eb6a354ed8092194a82d9db8d2148e9b0fabb2ae1d4d",
+      "slab_screen.h": "f7f30dda03d1df921137af406c848fb1251ee30e4190054f13233dd67e67955d"
+    }
+  }
+]

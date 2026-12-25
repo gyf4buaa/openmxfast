@@ -1,0 +1,1715 @@
+--- a/Cluster_DFT_Col.c
++++ b/Cluster_DFT_Col.c
+@@ -14,10 +14,12 @@
+ #include <string.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "mpi.h"
+ #include <omp.h>
++#include "p15_shared.h"
+ 
+ #define  measure_time   0
+ 
+ 
+@@ -239,8 +241,9 @@
+       Hamiltonian_Cluster_Hs(nh[spin],Hs,MP,spin,myworld1);
+     } 
+   }
+ 
++  p15_mark(0);
+   if (SCF_iter==1){
+ 
+     if (measure_time) dtime(&stime);
+ 
+@@ -311,8 +314,9 @@
+          MP indicates the starting position of
+               atom i in arraies H and S
+   ****************************************************/
+ 
++  if(SCF_iter==1)p15_mark(7);
+   MPI_Barrier(mpi_comm_level1);
+ 
+   /* find the maximum states in solved eigenvalues */
+ 
+@@ -439,8 +443,9 @@
+   spin = myworld1;
+ 
+  diagonalize:
+ 
++  p15_count(24,size_H1); p15_count(25,MaxN);p15_count(26,n);p15_mark(0);
+   if (measure_time) dtime(&stime);
+ 
+   /* pdgemm */
+ 
+@@ -468,8 +473,9 @@
+   }
+ 
+   /* The output C matrix is distributed by column. */
+ 
++  p15_mark(8);
+   if (measure_time) dtime(&stime);
+ 
+   MPI_Comm_split(MPI_CommWD1[myworld1],my_pcol,my_prow,&mpi_comm_rows);
+   MPI_Comm_split(MPI_CommWD1[myworld1],my_prow,my_pcol,&mpi_comm_cols);
+@@ -506,17 +512,19 @@
+       transformation to the original eigenvectors.
+                        NOTE 244P
+   ****************************************************/
+ 
++  p15_mark(9);
+   if (measure_time) dtime(&stime);
+ 
+   for(i=0;i<na_rows*na_cols;i++){
+     Hs[i] = 0.0;
+   }
+ 
+   Cblacs_barrier(ictxt1,"A");
+-  F77_NAME(pdgemm,PDGEMM)("T","T",&n,&n,&n,&alpha,Cs,&ONE,&ONE,descC,Ss,&ONE,&ONE,descS,&beta,Hs,&ONE,&ONE,descH);
+-
++  F77_NAME(pdgemm,PDGEMM)("T","T",(p15mask&8)?&MaxN:&n,&n,&n,&alpha,Cs,&ONE,&ONE,descC,Ss,&ONE,&ONE,descS,&beta,Hs,&ONE,&ONE,descH);
++
++  p15_mark(10);
+   /* MPI communications of Hs */
+ 
+   for (ID=0; ID<numprocs1; ID++){
+     
+@@ -586,8 +594,9 @@
+       EVec1[spin][m] = EVec_Rcv[k];
+     }
+   }
+ 
++  p15_mark(11);
+   if (measure_time){
+     dtime(&etime);
+     time4 += etime - stime;
+   }
+@@ -954,12 +963,14 @@
+           density matrix and energy density matrix
+                   for up and down spins
+     ****************************************************/
+ 
++  double p15_tdm=MPI_Wtime();
+     time6 += Calc_DM_Cluster_collinear( myid0,numprocs0,myid1,numprocs1,myworld1,
+ 					size_H1,is2,ie2,MP,n,MPI_CommWD1,Comm_World_StartID1,
+ 					CDM,EDM,ko,CDM1,EDM1,PDM1,Work1,EVec1,SP_NZeros,SP_Atoms);
+ 
++  p15_add(12,MPI_Wtime()-p15_tdm);
+     /****************************************************
+                         Bond Energies
+     ****************************************************/
+   
+@@ -1372,8 +1383,12 @@
+   dtime(&stime);
+ 
+   /* allocation of arrays */
+ 
++  if((p15mask&16384) && numprocs0==numprocs1 && myworld1==0 &&
++     p15_shared_dm(myid1,numprocs1,n,is2,ie2,MP,ko[0],EVec1[0],CDM,EDM,MPI_CommWD1[myworld1])){
++    dtime(&etime);return etime-stime;
++  }
+   FF = (double*)malloc(sizeof(double)*(n+1));
+   dFF = (double*)malloc(sizeof(double)*(n+1));
+ 
+   /* spin=myworld1 */
+@@ -1465,8 +1480,9 @@
+   } /* GA_AN */
+ 
+   /* MPI_Allreduce */
+ 
++  double p15_loc;dtime(&p15_loc);p15_add(15,p15_loc-stime);double p15_tr=MPI_Wtime();
+   MPI_Allreduce(DM1, Work1, size_H1, MPI_DOUBLE, MPI_SUM, MPI_CommWD1[myworld1]);
+   for (i=0; i<size_H1; i++) DM1[i] = Work1[i];
+ 
+   MPI_Allreduce(EDM1, Work1, size_H1, MPI_DOUBLE, MPI_SUM, MPI_CommWD1[myworld1]);
+@@ -1476,8 +1492,9 @@
+     MPI_Allreduce(PDM1, Work1, size_H1, MPI_DOUBLE, MPI_SUM, MPI_CommWD1[myworld1]);
+     for (i=0; i<size_H1; i++) PDM1[i] = Work1[i];
+   }
+ 
++  p15_add(13,MPI_Wtime()-p15_tr);
+   /* store DM1 to a proper place */
+ 
+   p = 0;
+   for (GA_AN=1; GA_AN<=atomnum; GA_AN++){
+--- a/Cluster_DFT_NonCol.c
++++ b/Cluster_DFT_NonCol.c
+@@ -15,8 +15,11 @@
+ #include <string.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
++#include "p15_soc.h"
++#include "p15_tr.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #define  measure_time   0
+@@ -290,8 +293,9 @@
+   /* ***************************************************
+             diagonalize the overlap matrix     
+   *************************************************** */
+ 
++  p15_mark(0);
+   if (SCF_iter==1){
+ 
+     if (measure_time) dtime(&stime);
+ 
+@@ -357,8 +361,9 @@
+       dtime(&etime);
+       time1 += etime - stime; 
+     }
+   }
++  if(SCF_iter==1)p15_mark(7);
+ 
+   /* ***************************************************
+              transformation of H with Ss
+ 
+@@ -382,8 +387,9 @@
+     H[i    ][j+NUM].r = RH[2];
+     H[i    ][j+NUM].i = RH[3] + IH[2];
+   *************************************************** */
+ 
++  p15_count(24,size_H1);p15_count(25,MaxN);p15_count(26,n2);p15_mark(0);
+   if (measure_time) dtime(&stime);
+ 
+   /* set rHs and iHs */
+ 
+@@ -391,10 +397,13 @@
+   Hamiltonian_Cluster_Hs(nh[1],rHs22,MP,0,0);
+   Hamiltonian_Cluster_Hs(nh[2],rHs12,MP,0,0);
+   Hamiltonian_Cluster_Hs(nh[3],iHs12,MP,0,0);
+ 
++  int p15_cached=p15_cache_test(SCF_iter,mode,ImNL,iHs11,iHs22);
++  if(!p15_cached){
+   Hamiltonian_Cluster_Hs(ImNL[0],iHs11,MP,0,0);
+   Hamiltonian_Cluster_Hs(ImNL[1],iHs22,MP,0,0);
++  }
+   Hamiltonian_Cluster_Hs(ImNL[2],Cs,MP,0,0);
+ 
+   for (i=0; i<na_rows*na_cols; i++) iHs12[i] += Cs[i];
+ 
+@@ -433,8 +442,9 @@
+   
+   Cblacs_barrier(ictxt1,"C");
+   F77_NAME(pdgemm,PDGEMM)("T","N",&n,&n,&n,&alpha,Ss,&ONE,&ONE,descS,Cs,&ONE,&ONE,descC,&beta,rHs22,&ONE,&ONE,descH);
+ 
++  if(!p15_cached){
+   /* S^t x iHs11 x S */
+ 
+   for (i=0; i<na_rows*na_cols; i++) Cs[i] = 0.0;
+ 
+@@ -445,8 +455,9 @@
+ 
+   Cblacs_barrier(ictxt1,"C");
+   F77_NAME(pdgemm,PDGEMM)("T","N",&n,&n,&n,&alpha,Ss,&ONE,&ONE,descS,Cs,&ONE,&ONE,descC,&beta,iHs11,&ONE,&ONE,descH);
+ 
++  }
+   /* S^t x iHs12 x S */
+ 
+   for (i=0; i<na_rows*na_cols; i++) Cs[i] = 0.0;
+ 
+@@ -457,8 +468,9 @@
+   
+   Cblacs_barrier(ictxt1,"C");
+   F77_NAME(pdgemm,PDGEMM)("T","N",&n,&n,&n,&alpha,Ss,&ONE,&ONE,descS,Cs,&ONE,&ONE,descC,&beta,iHs12,&ONE,&ONE,descH);
+ 
++  if(!p15_cached){
+   /* S^t x iHs22 x S */
+ 
+   for (i=0; i<na_rows*na_cols; i++) Cs[i] = 0.0;
+ 
+@@ -469,8 +481,9 @@
+   
+   Cblacs_barrier(ictxt1,"C");
+   F77_NAME(pdgemm,PDGEMM)("T","N",&n,&n,&n,&alpha,Ss,&ONE,&ONE,descS,Cs,&ONE,&ONE,descC,&beta,iHs22,&ONE,&ONE,descH);
+ 
++  }
+   if (measure_time){
+     dtime(&etime);
+     time2 += etime - stime;
+   }
+@@ -478,11 +491,15 @@
+   /* ***************************************************
+              diagonalize the transformed H
+   *************************************************** */
+ 
++  p15_mark(8);
+   if (measure_time) dtime(&stime);
+ 
++  if((p15mask&2048) && !strcasecmp(mode,"scf"))p15_tr_check(SCF_iter,n,rHs11,rHs22,rHs12,iHs11,iHs22,iHs12,Cs);
++  double p15_pack_t=MPI_Wtime();
+   Hamiltonian_Cluster_NC_Hs2( rHs11, rHs22, rHs12, iHs11, iHs22, iHs12, Hs2 );
++  p15_add(19,MPI_Wtime()-p15_pack_t);
+ 
+   MPI_Comm_split(mpi_comm_level1,my_pcol2,my_prow2,&mpi_comm_rows);
+   MPI_Comm_split(mpi_comm_level1,my_prow2,my_pcol2,&mpi_comm_cols);
+ 
+@@ -525,18 +542,22 @@
+       Transformation to the original eigenvectors.
+       JRCAT NOTE 244P  C = U * lambda^{-1/2} * D
+   *************************************************** */
+ 
++  p15_mark(9);
+   if (measure_time) dtime(&stime);
+ 
+   for(k=0; k<na_rows2*na_cols2; k++){
+     Hs2[k].r = 0.0;
+     Hs2[k].i = 0.0;
+   }
+ 
+   Cblacs_barrier(ictxt1_2,"A");
+-  F77_NAME(pzgemm,PZGEMM)("T","T",&n2,&n2,&n2,&alpha,Cs2,&ONE,&ONE,descC2,Ss2,&ONE,&ONE,descS2,&beta,Hs2,&ONE,&ONE,descH2);
+-
++  dcomplex p15_z1={1.,0.},p15_z0={0.,0.};
++  if(p15mask&1024)p15_spin_back(n,MaxN,Cs2,Ss2,Hs2);
++  else F77_NAME(pzgemm,PZGEMM)("T","T",(p15mask&8)?&MaxN:&n2,&n2,&n2,(double*)&p15_z1,Cs2,&ONE,&ONE,descC2,Ss2,&ONE,&ONE,descS2,(double*)&p15_z0,Hs2,&ONE,&ONE,descH2);
++
++  p15_mark(10);
+   /* MPI communications of Hs2 */
+ 
+   for (ID=0; ID<numprocs; ID++){
+     
+@@ -610,8 +631,9 @@
+       EVec1[m].i = EVec_Rcv[2*k+1];
+     }
+   }
+ 
++  p15_mark(11);
+   if (measure_time){
+     dtime(&etime);
+     time4 += etime - stime;
+   }
+@@ -1356,8 +1378,11 @@
+   }
+ 
+   /* calculation of DM1 */ 
+ 
++  if((p15mask&16) && calc_flag<=10 && List_YOUSO[7]<=32){
++    p15_dm(calc_flag,is2[myid],ie2[myid],n,n2,MP,ko,DM1,EVec1);
++  }else
+   for (k=is2[myid]; k<=ie2[myid]; k++){
+ 
+     x = (ko[k] - ChemP)*Beta;
+     if (x<=-max_x) x = -max_x;
+@@ -1466,9 +1491,11 @@
+   }
+ 
+   /* MPI_Allreduce */
+ 
++  double p15_loc;dtime(&p15_loc);p15_add(15,p15_loc-stime);double p15_tr=MPI_Wtime();
+   MPI_Allreduce(DM1, Work1, size_H1, MPI_DOUBLE, MPI_SUM, mpi_comm_level1);
++  p15_add(13,MPI_Wtime()-p15_tr);
+   for (i=0; i<size_H1; i++) DM1[i] = Work1[i];
+ 
+   /* store DM1 to a proper place */
+ 
+--- a/DFT.c
++++ b/DFT.c
+@@ -14,8 +14,9 @@
+ #include <stdlib.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "Inputtools.h"
+ #include "mpi.h"
+ #include "tran_prototypes.h"
+ 
+@@ -918,8 +919,10 @@
+       else  
+         dUele = fabs(Uele - pUele);
+     }
+ 
++  if(myid0==0)printf("P15clock %d %.9f\n",SCF_iter,MPI_Wtime());
++  if(myid0==0)printf("P15check %d %.17g %.17g %.17g\n",SCF_iter,dUele,NormRD[0],SCF_Criterion);
+     if (
+ 	2<=SCF_iter &&        
+ 	((dUele<SCF_Criterion && NormRD[0]<(10*SCF_Criterion) && Cnt_switch==0)   ||
+ 	 (dUele<SCF_Criterion && Cnt_switch==1 && Cnt_Now!=1)                     ||
+--- a/DIIS_Mixing_Rhok.c
++++ b/DIIS_Mixing_Rhok.c
+@@ -19,8 +19,9 @@
+ #include "tran_variables.h"
+ #include "lapack_prototypes.h"
+ #include "mpi.h"
+ #include <omp.h>
++#include "p15.h"
+ 
+ 
+ #define  measure_time   0
+ #define  maxima_step  10000000.0
+@@ -149,8 +150,9 @@
+   /* MPI */
+   MPI_Comm_size(mpi_comm_level1,&numprocs);
+   MPI_Comm_rank(mpi_comm_level1,&myid);
+ 
++  double p15_lambda=(p15mask&64)?0.5:((p15mask&128)?1.0:0.);
+   /* find an optimum G0 */
+ 
+   G12 = rtv[1][1]*rtv[1][1] + rtv[1][2]*rtv[1][2] + rtv[1][3]*rtv[1][3]; 
+   G22 = rtv[2][1]*rtv[2][1] + rtv[2][2]*rtv[2][2] + rtv[2][3]*rtv[2][3]; 
+@@ -565,8 +567,11 @@
+ 	} /* #pragma omp parallel */
+ 
+       } /* pSCF_iter */
+ 
++      /* Unmodified Gram matrix and convergence norm. Precondition only the new direction. */
++      if(p15mask&32768)p15_correct(0,NormRD[0]>1.,Re_OptRhok[0],Im_OptRhok[0],
++          NULL,NULL,Kerker_weight,GNs);
+       /* Correction by optimized residual rho */
+ 
+       for (spin=0; spin<spinmax; spin++){
+ 
+@@ -576,9 +581,14 @@
+   	    weight = 1.0/(Kerker_weight[k]*Kerker_weight[k]);
+           else 
+             weight = 1.0/Kerker_weight[k];
+ 
+-	  ReRhok[0][spin][k] += coef_OptRho*Re_OptRhok[spin][k]*weight;
++	  if(p15_lambda>0. && spinmax==1){
++            double u=Kerker_weight[k];
++            double scale=u>1.?1.+p15_lambda*(u*u-1.):1.;
++            weight=1./(u*scale);
++          }
++          ReRhok[0][spin][k] += coef_OptRho*Re_OptRhok[spin][k]*weight;
+ 	  ImRhok[0][spin][k] += coef_OptRho*Im_OptRhok[spin][k]*weight;
+ 
+ 	  /* correction to large changing components */
+ 
+@@ -712,9 +722,20 @@
+     /****************************************************
+                          shift of rho
+     ****************************************************/
+ 
+-    for (pSCF_iter=(List_YOUSO[38]-1); 0<pSCF_iter; pSCF_iter--){
++    if(p15mask&32){
++      /* Rotate owned layer pointers. The caller also needs slot 0 and may
++         overwrite it on the next iteration. Preserve it as an independent copy. */
++      int p15_end=List_YOUSO[38]-1;
++      double **r=ReRhok[p15_end],**v=ImRhok[p15_end];
++      for(int t=p15_end;t>0;t--){ReRhok[t]=ReRhok[t-1];ImRhok[t]=ImRhok[t-1];}
++      ReRhok[0]=r;ImRhok[0]=v;
++      for(int sp=0;sp<spinmax;sp++){
++        memcpy(r[sp],ReRhok[1][sp],sizeof(double)*My_NumGridB_CB);
++        memcpy(v[sp],ImRhok[1][sp],sizeof(double)*My_NumGridB_CB);
++      }
++    } else for (pSCF_iter=(List_YOUSO[38]-1); 0<pSCF_iter; pSCF_iter--){
+ 
+       for (spin=0; spin<spinmax; spin++){
+         for (k=0; k<My_NumGridB_CB; k++){
+ 	  ReRhok[pSCF_iter][spin][k] = ReRhok[pSCF_iter-1][spin][k]; 
+--- a/elpa1.f90
++++ b/elpa1.f90
+@@ -51,9 +51,9 @@
+   real*8, public :: time_evp_back   ! time for back transformations of eigenvectors
+ 
+   ! Set elpa_print_times to .true. for explicit timing outputs
+ 
+-  logical, public :: elpa_print_times = .false.
++  logical, public :: elpa_print_times = .true.
+ 
+ !-------------------------------------------------------------------------------
+ 
+   include 'mpif.h'
+--- a/Kerker_Mixing_Rhok.c
++++ b/Kerker_Mixing_Rhok.c
+@@ -17,8 +17,9 @@
+ #include "tran_prototypes.h"
+ #include "tran_variables.h"
+ #include "mpi.h"
+ #include <omp.h>
++#include "p15.h"
+ 
+ 
+ #define  maxima_step  1000000.0
+ 
+@@ -340,8 +341,10 @@
+       SCF_RENZOKU = -1;
+     }
+ 
+     Mix_wgt = Mixing_weight;
++    if(p15mask&32768)p15_correct(1,0,ReRhok[0][0],ImRhok[0][0],
++        ReRhok[1][0],ImRhok[1][0],Kerker_weight,GNs);
+   }
+ 
+   /****************************************************
+                         Mixing
+--- /dev/null
++++ b/kernels.c
+@@ -0,0 +1,145 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * Baseline grid values in OpenMX 3.9 are float. Widen *before* multiplying.
++ * The order-preserving H kernel uses separate multiply/add, never FMA.
++ * P15=1 ordered H, 2 DGEMM H, 4 density DGEMM, 8 thin back transform, 16 NC DM.
++ */
++#include <stdio.h>
++#include <stdlib.h>
++#include <math.h>
++#include <string.h>
++#include <immintrin.h>
++#include <mkl_cblas.h>
++#include "openmx_common.h"
++#include "p15.h"
++enum { BK=192, LD=32 };
++/* For 19 columns, 7*3 accumulators. For 29, 6*4. Extra lanes never stored. */
++#define KR(M,N,name) \
++static __attribute__((noinline)) void name(double *a,double *b,double *c,int K){ \
++ __m512d acc[M][N]; \
++ _Pragma("unroll") \
++ for(int i=0;i<M;i++)for(int v=0;v<N;v++)acc[i][v]=_mm512_load_pd(c+i*LD+v*8); \
++ _Pragma("unroll(1)") \
++ for(int k=0;k<K;k++){ \
++  __m512d bv[N]; \
++  _Pragma("unroll") \
++  for(int v=0;v<N;v++)bv[v]=_mm512_load_pd(b+LD*k+8*v); \
++  _Pragma("unroll") \
++  for(int i=0;i<M;i++){ \
++   __m512d ai=_mm512_set1_pd(a[LD*k+i]); \
++   _Pragma("unroll") \
++   for(int v=0;v<N;v++)acc[i][v]=_mm512_add_pd(acc[i][v],_mm512_mul_pd(ai,bv[v])); \
++  } \
++ } \
++ _Pragma("unroll") \
++ for(int i=0;i<M;i++)for(int v=0;v<N;v++)_mm512_store_pd(c+i*LD+v*8,acc[i][v]); \
++}
++KR(7,3,k73)
++KR(6,3,k63)
++KR(6,4,k64)
++KR(5,4,k54)
++static inline void widen(const float *x,double *z,int n){
++ int j=0;
++ for(;j+8<=n;j+=8)_mm512_store_pd(z+j,_mm512_cvtps_pd(_mm256_loadu_ps(x+j)));
++ if(n>j)_mm512_store_pd(z+j,_mm512_cvtps_pd(_mm256_maskz_loadu_ps((1u<<(n-j))-1,x+j)));
++}
++static inline void weighted(const double *x,double *z,int n,double v){
++ for(int j=0;j<n;j+=8)_mm512_store_pd(z+j,_mm512_mul_pd(_mm512_set1_pd(v),_mm512_load_pd(x+j)));
++}
++void p15_h(int m,int h,int b,int local,int count,int na,int nb,int useblas){
++ __attribute__((aligned(64))) double a[BK*LD],y[BK*LD],x[BK*LD],c[4][LD*LD]={{0}};
++ int *left=GListTAtoms1[m][h],*right=GListTAtoms2[m][h];
++ int *list=MGridListAtom[m];
++ for(int s=0;s<=SpinP_switch;s++)
++  for(int i=0;i<na;i++)memcpy(c[s]+i*LD,H[s][m][h][i],nb*sizeof(double));
++ for(int t=0;t<count;t+=BK){
++  int nr=count-t>BK?BK:count-t;
++  for(int k=0;k<nr;k++){
++   int nc=left[t+k];
++   widen(Orbs_Grid[m][nc],x+LD*k,na);
++   widen(local?Orbs_Grid[b][right[t+k]]:Orbs_Grid_FNAN[m][h][t+k],y+LD*k,nb);
++  }
++  for(int s=0;s<=SpinP_switch;s++){
++   for(int k=0;k<nr;k++)weighted(x+LD*k,a+LD*k,na,GridVol*Vpot_Grid[s][list[left[t+k]]]);
++   if(useblas)
++    cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,na,nb,nr,1.,a,LD,y,LD,1.,c[s],LD);
++   else if(na==19){
++    k73(a,y,c[s],nr);
++    k63(a+7,y,c[s]+7*LD,nr);
++    k63(a+13,y,c[s]+13*LD,nr);
++   }else{
++    for(int i=0;i<24;i+=6)k64(a+i,y,c[s]+i*LD,nr);
++    k54(a+24,y,c[s]+24*LD,nr);
++   }
++  }
++ }
++ for(int s=0;s<=SpinP_switch;s++)
++  for(int i=0;i<na;i++)memcpy(H[s][m][h][i],c[s]+i*LD,nb*sizeof(double));
++}
++void p15_rho(int m,int h,int b,int local,int count,int na,int nb,double ***dm,double **out){
++ __attribute__((aligned(64))) double x[BK*LD],y[BK*LD],z[BK*LD],c[4][LD*LD];
++ int *left=GListTAtoms1[m][h],*right=GListTAtoms2[m][h];
++ for(int s=0;s<=SpinP_switch;s++)
++  for(int i=0;i<na;i++)memcpy(c[s]+i*LD,dm[s][i],nb*sizeof(double));
++ for(int t=0;t<count;t+=BK){
++  int nr=count-t>BK?BK:count-t;
++  for(int k=0;k<nr;k++){
++   widen(Orbs_Grid[m][left[t+k]],x+LD*k,na);
++   widen(local?Orbs_Grid[b][right[t+k]]:Orbs_Grid_FNAN[m][h][t+k],y+LD*k,nb);
++  }
++  for(int s=0;s<=SpinP_switch;s++){
++   cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,nr,na,nb,1.,y,LD,c[s],LD,0.,z,LD);
++   for(int k=0;k<nr;k++){
++    double v=0.;
++    for(int i=0;i<na;i++)v+=x[k*LD+i]*z[k*LD+i];
++    out[s][left[t+k]]+=v;
++   }
++  }
++ }
++}
++/* NC pair-major, k order unchanged. Same occupation cutoff as upstream.
++ * The original loop sweeps all DM elements for every state and every flag.
++ * Work on one small DM block, splitting real and imaginary operands. */
++void p15_dm(int flag,int first,int last,int n,int n2,int *mp,double *ko,double *dm,dcomplex *ev){
++ int K=last-first+1;
++ if(K<=0)return;
++ double *ff=malloc(K*sizeof(double));
++ int ia=(flag==2||flag==6||flag==8)?n:0;
++ int ib=(flag==1||flag==5||flag==7)?0:n;
++ int imag=(flag==4||flag==5||flag==6||flag==10);
++ for(int k=0;k<K;k++){
++  double x=(ko[first+k]-ChemP)*Beta;
++  if(x<=-60.)x=-60.;
++  if(x>=60.)x=60.;
++  ff[k]=FermiFunc_NC(x,first+k);
++ }
++ int p=0;
++ for(int iat=1;iat<=atomnum;iat++){
++  int na=Spe_Total_CNO[WhatSpecies[iat]];
++  for(int h=0;h<=FNAN[iat];h++){
++   int jat=natn[iat][h],nb=Spe_Total_CNO[WhatSpecies[jat]];
++   for(int k=0;k<K;k++){
++    if(!(ff[k]>1.e-13))continue;
++    dcomplex *a=ev+(size_t)k*n2+mp[iat]-1+ia;
++    dcomplex *b=ev+(size_t)k*n2+mp[jat]-1+ib;
++    double yr[LD],yi[LD];
++    for(int j=0;j<nb;j++){
++     yr[j]=imag?b[j].i:b[j].r;
++     yi[j]=imag?-b[j].r:b[j].i;
++    }
++    for(int i=0;i<na;i++){
++     double ar=a[i].r,ai=a[i].i;
++     double *row=dm+p+i*nb;
++     if(flag<7){
++      #pragma omp simd
++      for(int j=0;j<nb;j++)row[j]+=ff[k]*(ar*yr[j]+ai*yi[j]);
++     }else{
++      #pragma omp simd
++      for(int j=0;j<nb;j++)row[j]+=ff[k]*(ar*yr[j]+ai*yi[j])*ko[first+k];
++     }
++    }
++   }
++   p+=na*nb;
++  }
++ }
++ free(ff);
++}
+--- a/openmx.c
++++ b/openmx.c
+@@ -64,8 +64,9 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ /*  end stat section */
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #include "tran_prototypes.h"
+@@ -90,8 +91,9 @@
+   MPI_Comm_rank(MPI_COMM_WORLD1,&myid);
+   NUMPROCS_MPI_COMM_WORLD = numprocs;
+   MYID_MPI_COMM_WORLD = myid;
+   Num_Procs = numprocs;
++  p15_init();
+ 
+   /* check if OpenMX was called by MPI_spawn. */
+ 
+   MPI_Comm_get_parent(&mpi_comm_parent);
+@@ -524,8 +526,9 @@
+ 
+   init_alloc_first();
+ 
+   CompTime[myid][1] = readfile(argv);
++  if(p15mask&256)scf_eigen_lib_flag=2;
+   MPI_Barrier(MPI_COMM_WORLD1);
+ 
+   /* initialize PrintMemory routine */
+ 
+@@ -793,8 +796,9 @@
+ 
+   dtime(&TEtime);
+   CompTime[myid][0] = TEtime - TStime;
+   Output_CompTime();
++  p15_finish();
+   for (i=0; i<numprocs; i++){
+     free(CompTime[i]);
+   }
+   free(CompTime);
+--- /dev/null
++++ b/p15.h
+@@ -0,0 +1,16 @@
++/* P15, OpenMX 3.9. All new files under GPLv3. One OMP thread per MPI rank. */
++#ifndef P15_H
++#define P15_H
++extern int p15mask;
++void p15_init(void);
++void p15_finish(void);
++void p15_count(int,long long);
++void p15_mark(int);
++void p15_add(int,double);
++void p15_h(int,int,int,int,int,int,int,int);
++void p15_rho(int,int,int,int,int,int,int,double***,double**);
++void p15_dm(int,int,int,int,int,int*,double*,double*,dcomplex*);
++int p15_need_screen(void);
++void p15_install(double*,double);
++void p15_correct(int,int,double*,double*,double*,double*,double*,int);
++#endif
+--- /dev/null
++++ b/p15_shared.h
+@@ -0,0 +1,140 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * Single-node scalar Cluster only. The OpenMX receive buffer is AO-major,
++ * with a contiguous interval of eigenstates per rank. Put it in one node
++ * matrix, then compute only the density blocks owned by this rank.
++ * Memory mapping is temporary, unlinked after opening, no saved state.
++ */
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <mkl_cblas.h>
++static double *p15_node_mat=NULL;
++static size_t p15_node_size=0;
++static int p15_node_unavailable=0;
++static void p15_destroy_map(void) {
++ if(p15_node_mat)munmap(p15_node_mat,p15_node_size);
++ p15_node_mat=NULL;p15_node_size=0;
++}
++static int p15_node_ready(int rank,int ranks,size_t bytes,MPI_Comm mc) {
++ if(p15_node_unavailable)return 0;
++ if(p15_node_mat)return bytes<=p15_node_size;
++ MPI_Comm host;
++ MPI_Comm_split_type(mc,MPI_COMM_TYPE_SHARED,rank,MPI_INFO_NULL,&host);
++ int count;MPI_Comm_size(host,&count);MPI_Comm_free(&host);
++ if(count!=ranks){p15_node_unavailable=1;return 0;}
++ int fd=-1,bad=0,allbad;
++ char file[96]={0};struct stat st;unsigned long long stamp[2]={0};
++ if(rank==0){
++  const char *dir[2]={"/dev/shm","/tmp"};
++  for(int j=0;j<2;j++){
++   struct statvfs fs;
++   if(statvfs(dir[j],&fs) || (double)fs.f_bavail*fs.f_frsize<(double)bytes+536870912.)continue;
++   snprintf(file,sizeof(file),"%s/p15C-XXXXXX",dir[j]);
++   fd=mkstemp(file);
++   if(fd<0)continue;
++   if(!posix_fallocate(fd,0,(off_t)bytes) && !fstat(fd,&st)){
++    stamp[0]=st.st_dev;stamp[1]=st.st_ino;
++    printf("P15shared initialized %lu bytes in %s\n",(unsigned long)bytes,dir[j]);break;
++   }
++   close(fd);unlink(file);fd=-1;
++  }
++  if(fd<0)file[0]=0;
++ }
++ MPI_Bcast(file,sizeof(file),MPI_CHAR,0,mc);
++ if(!file[0]){p15_node_unavailable=1;return 0;}
++ MPI_Bcast(stamp,2,MPI_UNSIGNED_LONG_LONG,0,mc);
++ if(rank)fd=open(file,O_RDWR|O_NOFOLLOW);
++ if(fd<0 || fstat(fd,&st) || st.st_dev!=stamp[0] || st.st_ino!=stamp[1] ||
++    st.st_size!=(off_t)bytes || st.st_uid!=getuid())bad=1;
++ void *raw=bad?MAP_FAILED:mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
++ if(raw==MAP_FAILED)bad=1;
++ if(fd>=0)close(fd);
++ MPI_Allreduce(&bad,&allbad,1,MPI_INT,MPI_MAX,mc);
++ if(!rank && unlink(file))MPI_Abort(mc,91);
++ if(allbad){
++  if(raw!=MAP_FAILED)munmap(raw,bytes);
++  p15_node_unavailable=1;return 0;
++ }
++ p15_node_mat=raw;p15_node_size=bytes;atexit(p15_destroy_map);
++ return 1;
++}
++static int p15_shared_dm(int rank,int ranks,int n,int *first,int *last,int *mp,
++                         double *eig,double *v,double *****p,double *****w,MPI_Comm mc){
++ if(SpinP_switch!=0 || Solver!=2 || Cnt_switch || cal_partial_charge ||
++    core_hole_state_flag || Hub_U_switch || Scf_RestartFromFile || omp_get_max_threads()!=1 ||
++    ranks>256 || n>16000 || n<ranks || first[0]!=1 || last[ranks-1]>n)return 0;
++ int maxb=0;
++ for(int s=0;s<SpeciesNum;s++)if(maxb<Spe_Total_CNO[s])maxb=Spe_Total_CNO[s];
++ if(maxb>32||maxb<1)return 0;
++ int offsets[257]={0};
++ for(int r=0;r<ranks;r++){
++  if(first[r]>last[r] || (r && first[r]!=last[r-1]+1))return 0;
++  offsets[r+1]=offsets[r]+((last[r]-first[r]+8)/8)*8;
++ }
++ const int ld=offsets[ranks],width=last[rank]-first[rank]+1;
++ const size_t cap=(size_t)n*(n+8*ranks)*8;
++ double t=MPI_Wtime();
++ if(!p15_node_ready(rank,ranks,cap,mc))return 0;
++ double *cv=p15_node_mat;
++ /* Disjoint, cache-line aligned columns. Include all states, even at
++    tiny nonzero occupation. Zero the unused part of each interval. */
++ for(int i=0;i<n;i++){
++  double *dst=cv+(size_t)i*ld+offsets[rank];
++  memcpy(dst,v+(size_t)i*width,width*8);
++  for(int j=width;j<offsets[rank+1]-offsets[rank];j++)dst[j]=0.;
++ }
++ __sync_synchronize();MPI_Barrier(mc);__sync_synchronize();
++ p15_count(56,(long long)n*width*8);
++ p15_add(13,MPI_Wtime()-t);
++ t=MPI_Wtime();
++ int slab=p15_need_screen();
++ if(slab && (atomnum!=366 || last[ranks-1]!=n))MPI_Abort(mc,73);
++ double proj[367]={0.},dose=0.;
++ double *a=(double*)malloc((size_t)ld*((2+slab)*maxb+2)*8);
++ if(!a)MPI_Abort(mc,92);
++ double *f=a+(2+slab)*maxb*ld,*ef=f+ld;
++ memset(f,0,2*ld*8);
++ int po=0;
++ for(int r=0;r<ranks;r++)for(int k=first[r];k<=last[r];k++){
++  const int j=offsets[r]+k-first[r];
++  double x=(eig[k]-ChemP)*Beta;
++  if(x<=-60.)x=-60.;
++  if(x>=60.)x=60.;
++  f[j]=FermiFunc(x,0,k,&po,&x);
++  ef[j]=f[j]*eig[k];
++  if(slab)dose+=2.*Beta*f[j]*(1.-f[j]);
++ }
++ double out[3*32*32];
++ for(int m=1;m<=Matomnum;m++){
++  int atom=M2G[m],na=Spe_Total_CNO[WhatSpecies[atom]];
++  for(int i=0;i<na;i++){
++   double *row=cv+(size_t)(mp[atom]-1+i)*ld;
++   for(int j=0;j<ld;j++){
++    a[i*ld+j]=row[j]*f[j];
++    a[(i+na)*ld+j]=row[j]*ef[j];
++    if(slab)a[(i+2*na)*ld+j]=row[j]*(2.*Beta*f[j]*(1.-f[j]));
++   }
++  }
++  for(int h=0;h<=FNAN[atom];h++){
++   int other=natn[atom][h],nb=Spe_Total_CNO[WhatSpecies[other]];
++   cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,(2+slab)*na,nb,ld,1.,a,ld,
++     cv+(size_t)(mp[other]-1)*ld,ld,0.,out,nb);
++   for(int i=0;i<na;i++){
++    if(slab)for(int j=0;j<nb;j++)proj[atom]+=out[(i+2*na)*nb+j]*OLP[0][m][h][i][j];
++    memcpy(p[0][m][h][i],out+i*nb,nb*8);
++    memcpy(w[0][m][h][i],out+(i+na)*nb,nb*8);
++   }
++   p15_count(57,1);
++  }
++ }
++ if(slab)p15_install(proj,dose);
++ free(a);
++ p15_add(15,MPI_Wtime()-t);
++ t=MPI_Wtime();
++ /* No rank reuses the buffer while another is still reading it. */
++ __sync_synchronize();MPI_Barrier(mc);__sync_synchronize();
++ p15_add(13,MPI_Wtime()-t);
++ return 1;
++}
+--- /dev/null
++++ b/p15_soc.h
+@@ -0,0 +1,66 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * NC Gamma-only optimization. No assumption of time-reversal symmetry.
++ * Check ImNL bitwise on every rank; regular geometry initialization resets X.
++ * Nonreentrant, as is OpenMX 3.9. Caches are process-local, one run per process.
++ */
++static int p15_cache_test(int step,const char *mode,double *****im,double *x,double *y){
++ static double *snapshot=NULL, *lastx=NULL, *lasty=NULL;
++ static size_t capacity=0;
++ static int previous=0;
++ if(!(p15mask&512) || Solver!=2 || strcasecmp(mode,"scf")!=0 ||
++    !SO_switch || Cnt_switch || Mixing_switch!=4 || Hub_U_switch ||
++    Constraint_NCS_switch || Zeeman_NCS_switch || Zeeman_NCO_switch ||
++    core_hole_state_flag || Scf_RestartFromFile){
++   previous=0;
++   return 0;
++ }
++ size_t total=0;
++ for(int m=1;m<=Matomnum;m++){
++  int a=M2G[m],na=Spe_Total_CNO[WhatSpecies[a]];
++  for(int h=0;h<=FNAN[a];h++)total+=2*na*Spe_Total_CNO[WhatSpecies[natn[a][h]]];
++ }
++ int bad=(step==1 || previous+1!=step || capacity!=total || lastx!=x || lasty!=y);
++ if(capacity!=total){
++  free(snapshot); snapshot=malloc(total*sizeof(*snapshot));capacity=total;
++  if(total && !snapshot)MPI_Abort(mpi_comm_level1,96);
++ }
++ size_t p=0;
++ for(int s=0;s<2;s++)for(int m=1;m<=Matomnum;m++){
++  int a=M2G[m],na=Spe_Total_CNO[WhatSpecies[a]];
++  for(int h=0;h<=FNAN[a];h++){
++   int nb=Spe_Total_CNO[WhatSpecies[natn[a][h]]];
++   for(int i=0;i<na;i++){
++    if(!bad && memcmp(snapshot+p,im[s][m][h][i],nb*sizeof(double)))bad=1;
++    memcpy(snapshot+p,im[s][m][h][i],nb*sizeof(double));p+=nb;
++   }
++  }
++ }
++ lastx=x;lasty=y;previous=step;
++ int anybad=1;
++ MPI_Allreduce(&bad,&anybad,1,MPI_INT,MPI_MAX,mpi_comm_level1);
++ p15_count(55,!anybad);
++ return !anybad;
++}
++/* Ss2 is exactly diag(X,X), real. Operate on distributed submatrices in
++ * the original descC2 grid. Keep both complex spin components of every state.
++ * A conventional transpose (not conjugate) matches the upstream storage. */
++static void p15_spin_back(int n,int M,dcomplex *cs,dcomplex *ss,dcomplex *hs){
++ int one=1;
++ double a=1.,b=0.;
++ size_t L=(size_t)na_rows2*na_cols2;
++ double *tmp=(double*)malloc(3*L*sizeof(double));
++ if(!tmp)MPI_Abort(mpi_comm_level1,95);
++ double *x=tmp,*v=tmp+L,*y=tmp+2*L;
++ for(size_t k=0;k<L;k++)x[k]=ss[k].r;
++ for(int imag=0;imag<2;imag++){
++  for(size_t k=0;k<L;k++){v[k]=imag?cs[k].i:cs[k].r;y[k]=0.;}
++  for(int spin=0;spin<2;spin++){
++   int off=1+spin*n;
++   F77_NAME(pdgemm,PDGEMM)("T","T",&M,&n,&n,&a,v,&off,&one,descC2,
++                x,&off,&off,descS2,&b,y,&one,&off,descH2);
++  }
++  if(imag){for(size_t k=0;k<L;k++)hs[k].i=y[k];}
++  else{for(size_t k=0;k<L;k++)hs[k].r=y[k];}
++ }
++ free(tmp);
++}
+--- /dev/null
++++ b/p15_tr.h
+@@ -0,0 +1,71 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * P15, OpenMX 3.9, Cluster_DFT_NonCol, LP64 ScaLAPACK.
++ * Include after openmx_common.h. All ranks must enter the same calls.
++ * After the six X^T H X transforms, immediately before
++ * Hamiltonian_Cluster_NC_Hs2, call (in diagnostic runs only):
++ *
++ *   p15_tr_check(SCF_iter,n,rHs11,rHs22,rHs12,iHs11,iHs22,iHs12,Cs);
++ *
++ * Cs is DEAD scratch at this point and is overwritten by PDTRAN.
++ * No input H/overlap, occupation or eigenvector is changed. No additional
++ * application matrix allocation. Two n x n distributed transposes, two
++ * scalar reductions. Include their overhead in reported diagnostic runs.
++ */
++#ifndef P15_TR_H
++#define P15_TR_H
++#include <math.h>
++#include <stdio.h>
++#include <stddef.h>
++
++extern void F77_NAME(pdtran,PDTRAN)(int *,int *,double *,double *,int *,int *,int *,
++                                   double *,double *,int *,int *,int *);
++
++/* H=[A B; B^H D], J=[0 I;-I 0].
++ * ||H - J conj(H) J^H||_F^2 =
++ * 2(||A-conj(D)||_F^2 + ||B+B^T||_F^2).
++ * A and D refer to the matrices as stored, before an eigensolver decides
++ * which Hermitian triangle to use. This checks time reversal, not Hermiticity.
++ */
++static void p15_tr_check(int iter,int n,
++                         const double *ar,const double *dr,double *br,
++                         const double *ai,const double *di,double *bi,
++                         double *scratch)
++{
++    const double start=MPI_Wtime();
++    const size_t len=(size_t)na_rows*(size_t)na_cols;
++    double local[4]={0.,0.,0.,0.}, total[4]={0.,0.,0.,0.};
++    double one_d=1., zero_d=0., dt, max_dt=0.;
++    int one=1, rank=0, part;
++    size_t q;
++    /* All quantities are sums of squares rather than differences of
++       extensive traces. Avoid catastrophic cancellation around symmetry. */
++    for(q=0;q<len;++q){
++        double r=ar[q]-dr[q], i=ai[q]+di[q];
++        local[0]+=ar[q]*ar[q]+dr[q]*dr[q]+ai[q]*ai[q]+di[q]*di[q]
++                 +2.*(br[q]*br[q]+bi[q]*bi[q]);
++        local[1]+=r*r+i*i;
++    }
++    for(part=0;part<2;++part){
++        double *b=part?bi:br;
++        F77_NAME(pdtran,PDTRAN)(&n,&n,&one_d,b,&one,&one,descH,
++                                &zero_d,scratch,&one,&one,descC);
++        for(q=0;q<len;++q){
++            double r=b[q]+scratch[q];
++            local[2+part]+=r*r;
++        }
++    }
++    MPI_Comm_rank(mpi_comm_level1,&rank);
++    MPI_Reduce(local,total,4,MPI_DOUBLE,MPI_SUM,0,mpi_comm_level1);
++    dt=MPI_Wtime()-start;
++    MPI_Reduce(&dt,&max_dt,1,MPI_DOUBLE,MPI_MAX,0,mpi_comm_level1);
++    if(rank==0){
++        double norm=sqrt(total[0]);
++        double err=sqrt(2.*(total[1]+total[2]+total[3]));
++        double relative=norm>0.?err/norm:(norm==0.&&err==0.?0.:NAN);
++        printf("P15tr iter=%d n=%d H_F=%.12e diff_F=%.12e rel=%.12e"
++               " diag_F=%.12e off_R_F=%.12e off_I_F=%.12e max_s=%.7g\n",
++               iter,n,norm,err,relative,sqrt(2.*total[1]),
++               sqrt(2.*total[2]),sqrt(2.*total[3]),max_dt);
++    }
++}
++#endif
+--- a/Set_Density_Grid.c
++++ b/Set_Density_Grid.c
+@@ -15,8 +15,9 @@
+ #include <stdlib.h>
+ #include <time.h>
+ #include <math.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #define  measure_time   0
+@@ -74,8 +75,9 @@
+   MPI_Comm_size(mpi_comm_level1,&numprocs);
+   MPI_Comm_rank(mpi_comm_level1,&myid);
+   
+   dtime(&TStime);
++  p15_mark(0);
+ 
+   /* allocation of arrays */
+ 
+   size_Tmp_Den_Grid = 0;
+@@ -297,8 +299,9 @@
+               calculate Tmp_Den_Grid
+   ***********************************************/
+     
+   dtime(&time1);
++  p15_mark(14);
+   
+   
+   /* AITUNE ========================== */ 
+   int OneD_Nloop = 0;
+@@ -405,8 +408,12 @@
+ 	}
+ 
+ 	/* summation of non-zero elements */
+ 	/* for (Nog=0; Nog<NumOLG[Mc_AN][h_AN]; Nog++){ */
++        if((p15mask&4) && Nthrds==1 && !Cnt_switch && NO0<=32 && NO1<=32){
++          p15_rho(Mc_AN,h_AN,Mh_AN,G2ID[Gh_AN]==myid,NumOLG[Mc_AN][h_AN],NO0,NO1,tmp_CDM,ai_tmpDGs);
++          continue;
++        }
+ #pragma omp for
+ 	for (Nog=0; Nog<NumOLG[Mc_AN][h_AN]-3; Nog+=4){
+ 
+ 	  Nc_0 = GListTAtoms1[Mc_AN][h_AN][Nog];
+@@ -608,8 +615,9 @@
+   
+   free(ai_tmpDG_all);
+ 
+   dtime(&time2);
++  p15_mark(5);
+   if(myid==0 && measure_time){
+     printf("Time for Part1=%18.5f\n",(time2-time1));fflush(stdout);
+   }
+ 
+@@ -782,8 +790,9 @@
+   }
+   free(Den_Rcv_Grid_A2B);
+ 
+   /* elapsed time */
++  p15_mark(6);
+   dtime(&TEtime);
+   time0 = TEtime - TStime;
+   if(myid==0 && measure_time) printf("time0=%18.5f\n",time0);
+ 
+--- a/Set_Hamiltonian.c
++++ b/Set_Hamiltonian.c
+@@ -16,8 +16,9 @@
+ #include <string.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "lapack_prototypes.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+@@ -55,8 +56,9 @@
+   MPI_Comm_size(mpi_comm_level1,&numprocs);
+   MPI_Comm_rank(mpi_comm_level1,&myid);
+   MPI_Barrier(mpi_comm_level1);
+   dtime(&TStime);
++  p15_mark(0);
+ 
+   if (myid==Host_ID && strcasecmp(mode,"stdout")==0 && 0<level_stdout ){
+     printf("<Set_Hamiltonian>  Hamiltonian matrix for VNA+dVH+Vxc...\n");fflush(stdout);
+   }
+@@ -178,9 +180,11 @@
+ 
+   if(myid==0 && measure_time)  dtime(&time1);
+ 
+   XC_P_switch = 1;
++  p15_mark(1);
+   Set_Vpot(MD_iter,SCF_iter,SCF_iter0,TRAN_Poisson_flag2,XC_P_switch);
++  p15_mark(2);
+ 
+   if(measure_time){ 
+     dtime(&time2);
+     printf("myid=%4d Time2=%18.10f\n",myid,time2-time1);fflush(stdout);
+@@ -190,8 +194,9 @@
+    calculation of matrix elements for dVH + Vxc (+ VNA)
+   *****************************************************/
+ 
+   Calc_MatrixElements_dVH_Vxc_VNA(Cnt_kind);
++  p15_mark(3);
+ 
+   /* for time */
+   if (measure_time) dtime(&time1);
+   MPI_Barrier(mpi_comm_level1);
+@@ -199,8 +204,9 @@
+     dtime(&time2);
+     printf("myid=%4d Time Barrier=%18.10f\n",myid,time2-time1);
+     fflush(stdout);
+   }
++  p15_mark(4);
+ 
+   dtime(&TEtime);
+   time0 = TEtime - TStime;
+   return time0;
+@@ -328,8 +334,13 @@
+ 
+       /* quadrature for Hij  */
+ 
+       /* AITUNE change order of loop */
++      if (omp_get_num_threads()==1){p15_count(21,NOLG);p15_count(22,1);if(!h_AN)p15_count(23,GNA);}
++      if ((p15mask&3) && Cnt_kind==0 && NO0==NO1 && (NO0==19 || NO0==29)){
++        p15_h(Mc_AN,h_AN,Mh_AN,G2ID[Gh_AN]==myid,NOLG,NO0,NO1,p15mask&2);
++        continue;
++      }
+       if(SpinP_switch==0){
+ 	/* AITUNE temporary buffer for "unroll-Jammed" HLO optimization by Intel */
+ 		
+ 	if (Cnt_kind==0){
+--- a/Set_Nonlocal.c
++++ b/Set_Nonlocal.c
+@@ -21,8 +21,10 @@
+ #include <sys/time.h> 
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #include "openmx_common.h"
++#include "p15.h"
++#include <string.h>
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ #ifdef kcomp
+@@ -278,8 +280,35 @@
+     OMPID = omp_get_thread_num();
+     Nthrds = omp_get_num_threads();
+     Nprocs = omp_get_num_procs();
+ 
++    /* P15: private inside the first OpenMP region. Bounded specialization
++       for both IrTe2 bases, including the two j channels. Fail open to the
++       original loops for all unsupported shapes or an allocation failure. */
++    typedef struct {
++      double key, rf[2][4][3];
++      double nl[2][2][11];
++      int ready;
++    } P15BesselRow;
++    P15BesselRow *p15_table = NULL;
++    int p15_rows = 0;
++    long long p15_misses = 0;
++    if ((p15mask & 4096) && Nthrds == 1 && OneD_Nloop > 0 &&
++        SpeciesNum >= 1 && SpeciesNum <= 2 && SpeciesNum == real_SpeciesNum &&
++        OneD_Grid > 0 && OneD_Grid <= 4096) {
++      int ok = 1;
++      for (int s = 0; s < SpeciesNum && ok; ++s) {
++        if (Spe_MaxL_Basis[s] < 0 || Spe_MaxL_Basis[s] > 3) ok = 0;
++        for (int a = 0; ok && a <= Spe_MaxL_Basis[s]; ++a)
++          if (Spe_Num_Basis[s][a] < 0 || Spe_Num_Basis[s][a] > 3) ok = 0;
++        if (Spe_Num_RVPS[s] < 0 || Spe_Num_RVPS[s] > 10 ||
++            VPS_j_dependency[s] < 0 || VPS_j_dependency[s] > 1 ||
++            VPS_j_dependency[s] > SO_switch) ok = 0;
++      }
++      if (ok)
++        p15_table = (P15BesselRow *)calloc((size_t)OneD_Grid + 1, sizeof(*p15_table));
++    }
++
+     /* one-dimensionalized loop */
+ 
+     for (Nloop=OMPID*OneD_Nloop/Nthrds; Nloop<(OMPID+1)*OneD_Nloop/Nthrds; Nloop++){
+ 
+@@ -413,27 +442,70 @@
+ 
+ 	    sj  =  SphB[LL][i];
+ 	    sjp = SphBp[LL][i];
+ 
+-	    for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
+-	      for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
+-
+-		Bessel_Pro0 = RF_BesselF(Cwan,L0,Mul0,Normk);
+-		tmp0 = coe0*h*Normk*Normk*Bessel_Pro0;
+-		tmp1 = tmp0*sj;
+-		tmp2 = tmp0*Normk*sjp;
+-
+-		for (L=1; L<=Spe_Num_RVPS[Hwan]; L++){
+-
+-		  Bessel_Pro1 = NLRF_BesselF(Hwan,L,so,Normk);  /* j-dependent */
+-
+-		  tmp3 = tmp1*Bessel_Pro1;
+-		  tmp4 = tmp2*Bessel_Pro1;
+-		  SumNL0[L0][Mul0][L]  += tmp3;
+-		  SumNLr0[L0][Mul0][L] += tmp4;
+-		}
+-	      }
+-	    }
++
++            /* Key the row by the actual Normk from this very quadrature loop.
++               A different binary64 representation forces the native path. */
++            P15BesselRow *p15_row = p15_table ? p15_table + i : NULL;
++            if (p15_row && !p15_row->ready) {
++              p15_row->key = Normk;
++              for (int s = 0; s < SpeciesNum; ++s) {
++                for (int a = 0; a <= Spe_MaxL_Basis[s]; ++a)
++                  for (int b = 0; b < Spe_Num_Basis[s][a]; ++b)
++                    p15_row->rf[s][a][b] = RF_BesselF(s,a,b,Normk);
++                for (int jso = 0; jso <= VPS_j_dependency[s]; ++jso)
++                  for (int p = 1; p <= Spe_Num_RVPS[s]; ++p)
++                    p15_row->nl[s][jso][p] = NLRF_BesselF(s,p,jso,Normk);
++              }
++              p15_row->ready = 1;
++              ++p15_rows;
++            }
++            if (p15_row && memcmp(&p15_row->key, &Normk, sizeof(Normk)) != 0) {
++              ++p15_misses;
++              p15_row = NULL;
++            }
++            if (p15_row) {
++  	    for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
++  	      for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
++
++  		Bessel_Pro0 = p15_row->rf[Cwan][L0][Mul0];
++  		tmp0 = coe0*h*Normk*Normk*Bessel_Pro0;
++  		tmp1 = tmp0*sj;
++  		tmp2 = tmp0*Normk*sjp;
++
++  		for (L=1; L<=Spe_Num_RVPS[Hwan]; L++){
++
++  		  Bessel_Pro1 = p15_row->nl[Hwan][so][L];  /* j-dependent */
++
++  		  tmp3 = tmp1*Bessel_Pro1;
++  		  tmp4 = tmp2*Bessel_Pro1;
++  		  SumNL0[L0][Mul0][L]  += tmp3;
++  		  SumNLr0[L0][Mul0][L] += tmp4;
++  		}
++  	      }
++  	    }
++            } else {
++  	    for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
++  	      for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
++
++  		Bessel_Pro0 = RF_BesselF(Cwan,L0,Mul0,Normk);
++  		tmp0 = coe0*h*Normk*Normk*Bessel_Pro0;
++  		tmp1 = tmp0*sj;
++  		tmp2 = tmp0*Normk*sjp;
++
++  		for (L=1; L<=Spe_Num_RVPS[Hwan]; L++){
++
++  		  Bessel_Pro1 = NLRF_BesselF(Hwan,L,so,Normk);  /* j-dependent */
++
++  		  tmp3 = tmp1*Bessel_Pro1;
++  		  tmp4 = tmp2*Bessel_Pro1;
++  		  SumNL0[L0][Mul0][L]  += tmp3;
++  		  SumNLr0[L0][Mul0][L] += tmp4;
++  		}
++  	      }
++  	    }
++            }
+ 	  }
+ 
+ 	  /* derivatives of "on site" */
+ 	  if (h_AN==0){ 
+@@ -679,8 +751,15 @@
+       dtime(&Etime_atom);
+       time_per_atom[Gc_AN] += Etime_atom - Stime_atom;
+ 
+     } /* Mc_AN */
++
++    if ((p15mask & 4096) && myid == 0 && OMPID == 0)
++      printf("P15bessel Set_Nonlocal threads=%d rows=%d bytes=%lu mismatches=%lld\n",
++             Nthrds, p15_rows,
++             p15_table ? (unsigned long)((OneD_Grid+1)*sizeof(*p15_table)) : 0UL,
++             p15_misses);
++    free(p15_table);
+ 
+     /* freeing of arrays */
+ 
+     for (i=0; i<(2*(List_YOUSO[25]+1)+1); i++){
+--- a/Set_OLP_Kin.c
++++ b/Set_OLP_Kin.c
+@@ -15,8 +15,10 @@
+ #include <stdlib.h>
+ #include <math.h>
+ #include <time.h>
+ #include "openmx_common.h"
++#include "p15.h"
++#include <string.h>
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ 
+@@ -200,8 +202,33 @@
+     OMPID = omp_get_thread_num();
+     Nthrds = omp_get_num_threads();
+     Nprocs = omp_get_num_procs();
+ 
++    /* P15: private inside the first OpenMP region. Bounded specialization
++       for both IrTe2 bases, including the two j channels. Fail open to the
++       original loops for all unsupported shapes or an allocation failure. */
++    typedef struct {
++      double key, rf[2][4][3];
++
++      int ready;
++    } P15BesselRow;
++    P15BesselRow *p15_table = NULL;
++    int p15_rows = 0;
++    long long p15_misses = 0;
++    if ((p15mask & 4096) && Nthrds == 1 && OneD_Nloop > 0 &&
++        SpeciesNum >= 1 && SpeciesNum <= 2 && SpeciesNum == real_SpeciesNum &&
++        OneD_Grid > 0 && OneD_Grid <= 4096) {
++      int ok = 1;
++      for (int s = 0; s < SpeciesNum && ok; ++s) {
++        if (Spe_MaxL_Basis[s] < 0 || Spe_MaxL_Basis[s] > 3) ok = 0;
++        for (int a = 0; ok && a <= Spe_MaxL_Basis[s]; ++a)
++          if (Spe_Num_Basis[s][a] < 0 || Spe_Num_Basis[s][a] > 3) ok = 0;
++
++      }
++      if (ok)
++        p15_table = (P15BesselRow *)calloc((size_t)OneD_Grid + 1, sizeof(*p15_table));
++    }
++
+     /* one-dimensionalized loop */
+ 
+     for (Nloop=OMPID*OneD_Nloop/Nthrds; Nloop<(OMPID+1)*OneD_Nloop/Nthrds; Nloop++){
+ 
+@@ -345,35 +372,84 @@
+ 
+           sj  =  SphB[l][i];
+           sjp = SphBp[l][i];
+ 
+-	  for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
+-	    for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
+-
+-	      Bessel_Pro0 = RF_BesselF(Cwan,L0,Mul0,Normk);
+-
+-              tmp0 = coe0*h*Normk2*Bessel_Pro0;
+-              tmp1 = tmp0*sj;
+-              tmp2 = tmp0*Normk*sjp;
+-
+-	      for (L1=0; L1<=Spe_MaxL_Basis[Hwan]; L1++){
+-		for (Mul1=0; Mul1<Spe_Num_Basis[Hwan][L1]; Mul1++){
+-
+-                  Bessel_Pro1 = RF_BesselF(Hwan,L1,Mul1,Normk);
+-
+-                  tmp3 = tmp1*Bessel_Pro1;
+-                  tmp4 = tmp2*Bessel_Pro1;
+-
+-                  SumS0[L0][Mul0][L1][Mul1] += tmp3;
+-                  SumK0[L0][Mul0][L1][Mul1] += tmp3*Normk2;
+-
+-                  SumSr0[L0][Mul0][L1][Mul1] += tmp4;
+-                  SumKr0[L0][Mul0][L1][Mul1] += tmp4*Normk2;
+-		}
+-	      }
+-
+-	    }
+-	  }
++
++          /* Key the row by the actual Normk from this very quadrature loop.
++             A different binary64 representation forces the native path. */
++          P15BesselRow *p15_row = p15_table ? p15_table + i : NULL;
++          if (p15_row && !p15_row->ready) {
++            p15_row->key = Normk;
++            for (int s = 0; s < SpeciesNum; ++s) {
++              for (int a = 0; a <= Spe_MaxL_Basis[s]; ++a)
++                for (int b = 0; b < Spe_Num_Basis[s][a]; ++b)
++                  p15_row->rf[s][a][b] = RF_BesselF(s,a,b,Normk);
++
++            }
++            p15_row->ready = 1;
++            ++p15_rows;
++          }
++          if (p15_row && memcmp(&p15_row->key, &Normk, sizeof(Normk)) != 0) {
++            ++p15_misses;
++            p15_row = NULL;
++          }
++          if (p15_row) {
++  	  for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
++  	    for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
++
++  	      Bessel_Pro0 = p15_row->rf[Cwan][L0][Mul0];
++
++                tmp0 = coe0*h*Normk2*Bessel_Pro0;
++                tmp1 = tmp0*sj;
++                tmp2 = tmp0*Normk*sjp;
++
++  	      for (L1=0; L1<=Spe_MaxL_Basis[Hwan]; L1++){
++  		for (Mul1=0; Mul1<Spe_Num_Basis[Hwan][L1]; Mul1++){
++
++                    Bessel_Pro1 = p15_row->rf[Hwan][L1][Mul1];
++
++                    tmp3 = tmp1*Bessel_Pro1;
++                    tmp4 = tmp2*Bessel_Pro1;
++
++                    SumS0[L0][Mul0][L1][Mul1] += tmp3;
++                    SumK0[L0][Mul0][L1][Mul1] += tmp3*Normk2;
++
++                    SumSr0[L0][Mul0][L1][Mul1] += tmp4;
++                    SumKr0[L0][Mul0][L1][Mul1] += tmp4*Normk2;
++  		}
++  	      }
++
++  	    }
++  	  }
++          } else {
++  	  for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
++  	    for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
++
++  	      Bessel_Pro0 = RF_BesselF(Cwan,L0,Mul0,Normk);
++
++                tmp0 = coe0*h*Normk2*Bessel_Pro0;
++                tmp1 = tmp0*sj;
++                tmp2 = tmp0*Normk*sjp;
++
++  	      for (L1=0; L1<=Spe_MaxL_Basis[Hwan]; L1++){
++  		for (Mul1=0; Mul1<Spe_Num_Basis[Hwan][L1]; Mul1++){
++
++                    Bessel_Pro1 = RF_BesselF(Hwan,L1,Mul1,Normk);
++
++                    tmp3 = tmp1*Bessel_Pro1;
++                    tmp4 = tmp2*Bessel_Pro1;
++
++                    SumS0[L0][Mul0][L1][Mul1] += tmp3;
++                    SumK0[L0][Mul0][L1][Mul1] += tmp3*Normk2;
++
++                    SumSr0[L0][Mul0][L1][Mul1] += tmp4;
++                    SumKr0[L0][Mul0][L1][Mul1] += tmp4*Normk2;
++  		}
++  	      }
++
++  	    }
++  	  }
++          }
+ 	}
+ 
+         if (h_AN==0){ 
+ 	  for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
+@@ -790,8 +866,15 @@
+ 
+       dtime(&Etime_atom);
+       time_per_atom[Gc_AN] += Etime_atom - Stime_atom;
+     } /* end of loop for Nloop */
++
++    if ((p15mask & 4096) && myid == 0 && OMPID == 0)
++      printf("P15bessel Set_OLP_Kin threads=%d rows=%d bytes=%lu mismatches=%lld\n",
++             Nthrds, p15_rows,
++             p15_table ? (unsigned long)((OneD_Grid+1)*sizeof(*p15_table)) : 0UL,
++             p15_misses);
++    free(p15_table);
+ 
+ 
+     /* freeing of arrays */
+     Free6D_dcomplex(TmpOLP);
+--- a/Set_ProExpn_VNA.c
++++ b/Set_ProExpn_VNA.c
+@@ -22,8 +22,9 @@
+ #include <sys/time.h> 
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #include "openmx_common.h"
++#include "p15.h"
+ #include "mpi.h"
+ #include <omp.h>
+ 
+ static double Set_ProExpn(double ****HVNA, Type_DS_VNA *****DS_VNA);
+@@ -389,8 +390,41 @@
+     OMPID = omp_get_thread_num();
+     Nthrds = omp_get_num_threads();
+     Nprocs = omp_get_num_procs();
+ 
++    /* P15: private within the OpenMP region, freed before DS_VNA exchange.
++       Angular quantum numbers a=L0, b=L1, q=LL, ma=M0, mb=M1. The
++       caller has m=ma-mb. The triangle rule implies 0<=q-|a-b|<=2a.
++       The max factorial index in s3j is bounded by a+b+q+1 <= 25. */
++    double (*p15_gaunt)[100][7] = NULL;
++    int p15_keys = 0;
++    if ((p15mask & 8192) && Nthrds == 1 && OneD_Nloop > 0 &&
++        SpeciesNum > 0 && SpeciesNum == real_SpeciesNum &&
++        List_YOUSO[34] == 12 && List_YOUSO[35] >= 0 && List_YOUSO[35] <= 9) {
++      int amax = -1;
++      for (int s = 0; s < SpeciesNum; ++s) {
++        if (Spe_MaxL_Basis[s] < 0 || Spe_MaxL_Basis[s] > 3) {
++          amax = -1;
++          break;
++        }
++        if (amax < Spe_MaxL_Basis[s]) amax = Spe_MaxL_Basis[s];
++      }
++      if (amax >= 0)
++        p15_gaunt = (double (*)[100][7])calloc(16, sizeof(*p15_gaunt));
++      if (p15_gaunt) {
++        for (int a = 0; a <= amax; ++a)
++          for (int b = 0; b <= List_YOUSO[35]; ++b)
++            for (int ma = -a; ma <= a; ++ma)
++              for (int mb = -b; mb <= b; ++mb)
++                for (int q = abs(a-b); q <= a+b; ++q) {
++                  if (abs(ma-mb) > q) continue;
++                  p15_gaunt[a*(a+1)+ma][b*(b+1)+mb][q-abs(a-b)] =
++                    Gaunt(a,ma,b,mb,q,ma-mb);
++                  ++p15_keys;
++                }
++      }
++    }
++
+     /* one-dimensionalized loop */
+ 
+     for (Nloop=OMPID*OneD_Nloop/Nthrds; Nloop<(OMPID+1)*OneD_Nloop/Nthrds; Nloop++){
+ 
+@@ -513,8 +547,13 @@
+             }
+ 
+             L = 0;
+             for (L1=0; L1<=List_YOUSO[35]; L1++){ 
++              /* Keep the original flat index even for unused columns. */
++              if (p15_gaunt && !(abs(L1-LL)<=L0 && L0<=L1+LL)) {
++                L += List_YOUSO[34];
++                continue;
++              }
+               for (Mul1=0; Mul1<List_YOUSO[34]; Mul1++){         
+ 
+                 tmp1 = 0.0;
+                 tmp2 = 0.0;
+@@ -572,9 +611,18 @@
+ 	  CYp = Complex(dSHp[0],dSHp[1]);
+ 
+ 	  for (L0=0; L0<=Spe_MaxL_Basis[Cwan]; L0++){
+ 	    for (Mul0=0; Mul0<Spe_Num_Basis[Cwan][L0]; Mul0++){
+-	      for (L=0; L<Num_RVNA; L++){
++              /* VNA_List contains 12 consecutive copies of each L1.
++                 Traverse just the active span, in the original order.
++                 Retain the native triangle and magnetic checks below. */
++              int p15_first = 0, p15_end = Num_RVNA;
++              if (p15_gaunt) {
++                p15_first = abs(L0-LL)*List_YOUSO[34];
++                if (L0+LL < List_YOUSO[35])
++                  p15_end = (L0+LL+1)*List_YOUSO[34];
++              }
++              for (L=p15_first; L<p15_end; L++){
+ 
+ 		L1 = VNA_List[L];
+ 		Ls = -L0 + L1 + LL;
+ 
+@@ -590,9 +638,12 @@
+ 		    M1 = M0 - m;
+ 
+                     if (abs(M1)<=L1){
+ 
+-		      gant = Gaunt(L0,M0,L1,M1,LL,m);
++                      if (p15_gaunt)
++                        gant = p15_gaunt[L0*(L0+1)+M0][L1*(L1+1)+M1][LL-abs(L0-L1)];
++                      else
++                        gant = Gaunt(L0,M0,L1,M1,LL,m);
+ 		      tmp2 = gant*SumNL0[L0][Mul0][L];
+ 
+ 		      /* S */ 
+ 
+@@ -792,8 +843,13 @@
+       dtime(&Etime_atom);
+       time_per_atom[Gc_AN] += Etime_atom - Stime_atom;
+ 
+     } /* Mc_AN */
++
++    if ((p15mask & 8192) && myid == 0 && OMPID == 0)
++      printf("P15vna threads=%d keys=%d bytes=%lu\n", Nthrds, p15_keys,
++             p15_gaunt ? (unsigned long)(16*sizeof(*p15_gaunt)) : 0UL);
++    free(p15_gaunt);
+ 
+     /* freeing of arrays */
+ 
+     for (i=0; i<(2*(List_YOUSO[25]+1)+1); i++){
+--- /dev/null
++++ b/slab_screen.h
+@@ -0,0 +1,132 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later
++ * DFT cycle 1 only. A Gaussian slab response from Mulliken-projected dN/dmu.
++ * The response is a preconditioner for trial vectors. No H, residual, norm,
++ * electronic temperature, occupation or stopping rule is modified.
++ * This fixed-cell implementation targets only the P15 366 atom inputs.
++ */
++#include <math.h>
++#include <complex.h>
++typedef double _Complex p15cx;
++extern void zgesv_(int*,int*,p15cx*,int*,int*,p15cx*,int*,int*);
++enum { P15NZ=29, P15HALF=14, P15MAXQ=1024 };
++static struct {
++ int nq,installed;
++ double dose;
++ int *offset;
++ p15cx *P,*own,*all;
++} p15s;
++static int p15_positive_index(int i,int n){return i<0?i+n:i;}
++static void p15_guard_die(const char *msg){
++ if(!me)fprintf(stderr,"P15 slab guard: %s\n",msg);
++ MPI_Abort(mpi_comm_level1,74);
++}
++int p15_need_screen(void){
++ return (p15mask&32768) && !p15s.installed;
++}
++void p15_install(double *mull,double sumdw){
++ if(!p15_need_screen())return;
++ if(atomnum!=366 || SpinP_switch || SO_switch || Solver!=2 || Mixing_switch!=4 ||
++   Scf_RestartFromFile || Hub_U_switch || Cnt_switch || MD_switch!=0 ||
++   (p15mask&192) || Ngrid1!=280 || Ngrid2!=280 || Ngrid3!=315 ||
++   fabs(rtv[1][3])+fabs(rtv[2][3])+fabs(rtv[3][1])+fabs(rtv[3][2])>1.e-12 ||
++   fabs(rtv[3][3]-0.11083062386035043)>1.e-8 || !(Cell_Volume>0.))
++    p15_guard_die("expected 366 scalar Gamma in the supplied slab geometry");
++ double t=MPI_Wtime();
++ double dos[367],pos=0.,s=0.;
++ MPI_Allreduce(mull,dos,367,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ for(int a=1;a<=366;a++){s+=dos[a];if(dos[a]>0.)pos+=dos[a];}
++ if(!(s>0.) || fabs(s-sumdw)>1.e-4)p15_guard_die("Mulliken DOS and Fermi derivative disagree");
++ int n=P15NZ,b=P15HALF;
++ double u=rtv[3][3],sigma=1.7,limit=1.6;
++ p15cx coeff[2*P15NZ-1],mat[P15NZ*P15NZ];
++ for(int k=-2*b;k<=2*b;k++){
++  p15cx z=0.;
++  for(int i=1;i<=366;i++){
++   double phi=-2.*PI*k*Gxyz[i][3]/tv[3][3];
++   if(dos[i]>0.)z+=dos[i]*(cos(phi)+I*sin(phi));
++  }
++  coeff[k+2*b]=z*(s/pos*exp(-0.5*k*k*u*u*sigma*sigma)/Cell_Volume);
++ }
++ int rank,ranks;
++ MPI_Comm_rank(mpi_comm_level1,&rank);MPI_Comm_size(mpi_comm_level1,&ranks);
++ int start=((rank*Ngrid2*Ngrid3+ranks-1)/ranks)*Ngrid1;
++ int nq=0;
++ p15s.P=(p15cx*)calloc((size_t)n*n*P15MAXQ,sizeof(p15cx));
++ p15s.offset=(int*)malloc(n*P15MAXQ*sizeof(int));
++ if(!p15s.P||!p15s.offset)p15_guard_die("allocation");
++ double err=0.;
++ for(int j=-30;j<=30;j++)for(int i=-30;i<=30;i++){
++  double x=i*rtv[1][1]+j*rtv[2][1],y=i*rtv[1][2]+j*rtv[2][2];
++  double q2=x*x+y*y;
++  if(q2>limit*limit)continue;
++  if(nq>=P15MAXQ)p15_guard_die("too many planes");
++  int active=0;
++  for(int k=-b;k<=b;k++){
++   int g=(p15_positive_index(k,Ngrid3)*Ngrid2+p15_positive_index(j,Ngrid2))*Ngrid1+p15_positive_index(i,Ngrid1);
++   int ix=(g && start<=g && g<start+My_NumGridB_CB) ? g-start:-1;
++   p15s.offset[nq*n+k+b]=ix;
++   if(ix>=0)active=1;
++  }
++  if(active){
++   p15cx orig[P15NZ*P15NZ];
++   p15cx *inv=p15s.P+(size_t)nq*n*n;
++   for(int c=-b;c<=b;c++)for(int r=-b;r<=b;r++){
++    p15cx z=coeff[r-c+2*b];
++    if(!j && !i){
++     z-=coeff[r+2*b]*coeff[-c+2*b]/coeff[2*b];
++     if(!r || !c)z=0.;
++    }
++    double g2=q2+u*u*c*c;
++    int p=(c+b)*n+r+b;
++    orig[p]=mat[p]=(r==c)+z*(g2==0.?0.:4.*PI/g2);
++    inv[p]=(r==c);
++   }
++   int piv[P15NZ],info;
++   zgesv_(&n,&n,mat,&n,piv,inv,&n,&info);
++   if(info)p15_guard_die("small dielectric system");
++   for(int r=0;r<n;r++)for(int c=0;c<n;c++){
++    p15cx z=-(r==c);
++    for(int l=0;l<n;l++)z+=inv[l*n+r]*orig[c*n+l];
++    if(cabs(z)>err)err=cabs(z);
++   }
++  }
++  nq++;
++ }
++ p15s.own=(p15cx*)calloc(nq*n,sizeof(p15cx));
++ p15s.all=(p15cx*)calloc(nq*n,sizeof(p15cx));
++ if(!p15s.own||!p15s.all)p15_guard_die("coefficient allocation");
++ int slots=0,global=0;
++ for(int j=0;j<nq*n;j++)if(p15s.offset[j]>=0)slots++;
++ double high;
++ MPI_Allreduce(&slots,&global,1,MPI_INT,MPI_SUM,mpi_comm_level1);
++ MPI_Allreduce(&err,&high,1,MPI_DOUBLE,MPI_MAX,mpi_comm_level1);
++ if(global!=nq*n-1 || !(high<1.e-10))p15_guard_die("ownership or inverse");
++ p15s.nq=nq;p15s.dose=s;p15s.installed=1;
++ if(!rank){
++  printf("P15slab planes=%d nz=%d active=%d DOS_Ha=%.16g inverse_error=%.12g\n",nq,n,global,s,high);
++  FILE *fp=fopen("screen.dat","w");
++  if(fp){for(int a=1;a<=366;a++)fprintf(fp,"%d %.17g\n",a,dos[a]);fclose(fp);}
++ }
++ p15_add(58,MPI_Wtime()-t);
++}
++void p15_correct(int kerker,int strong,double *rr,double *ri,double *xr,double *xi,double *w,int start){
++ if(!(p15mask&32768))return;
++ if(!p15s.installed)p15_guard_die("missing compatible shared density matrix");
++ double t=MPI_Wtime();
++ int n=P15NZ,nq=p15s.nq;
++ for(int i=0;i<nq*n;i++){
++  int k=p15s.offset[i];if(k<0)continue;
++  p15s.own[i]=kerker?(rr[k]-xr[k]+I*(ri[k]-xi[k])):((rr[k]+I*ri[k])/w[k]);
++ }
++ MPI_Allreduce((double*)p15s.own,(double*)p15s.all,2*nq*n,MPI_DOUBLE,MPI_SUM,mpi_comm_level1);
++ for(int i=0;i<nq*n;i++){
++  int k=p15s.offset[i];if(k<0)continue;
++  int offset=(i/n)*n;
++  p15cx z=0.;
++  for(int j=0;j<n;j++)z+=p15s.P[(offset+j)*n+i%n]*p15s.all[offset+j];
++  double scale=w[k]*((!kerker && strong)?w[k]:1.);
++  rr[k]=(kerker?xr[k]:0.)+scale*creal(z);
++  ri[k]=(kerker?xi[k]:0.)+scale*cimag(z);
++ }
++ p15_add(59,MPI_Wtime()-t);
++}
+--- /dev/null
++++ b/stats.c
+@@ -0,0 +1,64 @@
++/* Accumulate event times locally. The only new I/O is at finalization. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <time.h>
++#include <mpi.h>
++#include <sys/resource.h>
++#include "openmx_common.h"
++#include "p15.h"
++int p15mask=0;
++static int me,on=0;
++static struct { double t; long long calls,bytes; } rec[60];
++static const char *names[]={"other","Hpre","Vpot","Vgrid","Hwait","Dgrid","Drest","Sdiag","transform","ELPA","back","redistribute","DM","DM_reduce","Dprep","DM_local","DM_other","Hpack","Dpack","NCcombine","evOther",
++"NumOLG","pairs","GridNA","sizeH","MaxN","n","scf","MPI_Barrier","MPI_Allreduce","MPI_Bcast","MPI_Isend","MPI_Irecv","MPI_Recv","MPI_Wait","MPI_Waitall","MPI_Alltoallv","MPI_Alltoall","MPI_Send","MPI_Reduce","MPI_Allgatherv","MPI_Waitany","MPI_Allgather","MPI_Sendrecv","MPI_Gatherv","MPI_Scatterv","p15gpu","gpucopy","gpueig","gpuX","gpuY","gpuP","packDM","unpackDM","res1","ImNL_hit","shared_C_bytes","owned_DM_pairs","slab_init","slab_update"};
++static double last=0;
++void p15_init(void){
++ MPI_Comm_rank(MPI_COMM_WORLD,&me);
++ if(getenv("P15"))p15mask=atoi(getenv("P15"));
++ on=1;
++ if(!me)printf("P15 mask=%d\n",p15mask);
++}
++void p15_mark(int what){
++ double now=PMPI_Wtime();
++ if(what){rec[what].t+=now-last;rec[what].calls++;}
++ last=now;
++}
++void p15_add(int what,double value){rec[what].t+=value;rec[what].calls++;}
++void p15_count(int what,long long v){rec[what].bytes+=v;rec[what].calls++;}
++void p15_finish(void){
++ on=0;
++ char buf[120]; struct rusage ru;
++ getrusage(RUSAGE_SELF,&ru);
++ snprintf(buf,sizeof(buf),"stats.%04d",me);
++ FILE *f=fopen(buf,"w");
++ if(!f)return;
++ fprintf(f,"rank,event,seconds,count,units\n");
++ for(int i=1;i<60;i++) if(rec[i].calls)
++ fprintf(f,"%d,%s,%.9f,%lld,%lld\n",me,names[i],rec[i].t,rec[i].calls,rec[i].bytes);
++ fprintf(f,"%d,RSS_KiB,0,1,%ld\n%d,CPU,%.6f,1,0\n",me,ru.ru_maxrss,me,ru.ru_utime.tv_sec+ru.ru_stime.tv_sec+(ru.ru_utime.tv_usec+ru.ru_stime.tv_usec)*1e-6);
++ fclose(f);
++}
++/* Wrapped C MPI calls only, payload counts at API boundary. One thread. */
++#define PW(id,func,args,call,n,dt) \
++int MPI_##func args { if(!on)return PMPI_##func call; \
++ double ts=PMPI_Wtime(); int ret=PMPI_##func call; \
++ rec[id].t+=PMPI_Wtime()-ts;rec[id].calls++;int sz=0; \
++ if((n)>0){PMPI_Type_size(dt,&sz);rec[id].bytes+=(long long)(n)*sz;}return ret; }
++PW(28,Barrier,(MPI_Comm c),(c),0,MPI_INT)
++PW(29,Allreduce,(const void*a,void*b,int m,MPI_Datatype t,MPI_Op op,MPI_Comm c),(a,b,m,t,op,c),m,t)
++PW(30,Bcast,(void*a,int m,MPI_Datatype t,int r,MPI_Comm c),(a,m,t,r,c),m,t)
++PW(31,Isend,(const void*a,int m,MPI_Datatype t,int r,int g,MPI_Comm c,MPI_Request*x),(a,m,t,r,g,c,x),m,t)
++PW(32,Irecv,(void*a,int m,MPI_Datatype t,int r,int g,MPI_Comm c,MPI_Request*x),(a,m,t,r,g,c,x),m,t)
++PW(33,Recv,(void*a,int m,MPI_Datatype t,int r,int g,MPI_Comm c,MPI_Status*x),(a,m,t,r,g,c,x),m,t)
++PW(34,Wait,(MPI_Request*x,MPI_Status*y),(x,y),0,MPI_INT)
++PW(35,Waitall,(int m,MPI_Request*x,MPI_Status*y),(m,x,y),0,MPI_INT)
++PW(36,Alltoallv,(const void*a,const int*b,const int*d,MPI_Datatype t,void*e,const int*f,const int*g,MPI_Datatype h,MPI_Comm c),(a,b,d,t,e,f,g,h,c),0,MPI_INT)
++PW(37,Alltoall,(const void*a,int b,MPI_Datatype t,void*e,int f,MPI_Datatype h,MPI_Comm c),(a,b,t,e,f,h,c),b,t)
++PW(38,Send,(const void*a,int m,MPI_Datatype t,int r,int g,MPI_Comm c),(a,m,t,r,g,c),m,t)
++PW(39,Reduce,(const void*a,void*b,int m,MPI_Datatype t,MPI_Op op,int r,MPI_Comm c),(a,b,m,t,op,r,c),m,t)
++PW(40,Allgatherv,(const void*a,int m,MPI_Datatype t,void*e,const int*f,const int*g,MPI_Datatype h,MPI_Comm c),(a,m,t,e,f,g,h,c),m,t)
++PW(41,Waitany,(int m,MPI_Request*x,int*i,MPI_Status*y),(m,x,i,y),0,MPI_INT)
++PW(42,Allgather,(const void*a,int b,MPI_Datatype t,void*e,int f,MPI_Datatype h,MPI_Comm c),(a,b,t,e,f,h,c),b,t)
++PW(43,Sendrecv,(const void*a,int m,MPI_Datatype t,int r,int g,void*b,int n2,MPI_Datatype t2,int s,int h,MPI_Comm c,MPI_Status*x),(a,m,t,r,g,b,n2,t2,s,h,c,x),m,t)
++
++#include "slab_screen.h"

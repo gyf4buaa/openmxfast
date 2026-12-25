@@ -1,0 +1,5 @@
+material,atoms,soc,cpu_64mpi_s,gpu_4v100_s,cpu_scf_steps,gpu_scf_steps
+IrTe2,42,false,124.37,46.62,61,61
+IrTe2,114,false,322.68,124.09,39,39
+IrTe2,366,false,837.34,362.51,58,58
+IrTe2,366,true,9256.07,2359.28,72,72

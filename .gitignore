@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.so
+*.tgz
+*.whl
+*.deb
+/tools/cases/
+/tools/results/
+/tools/upstream
+/tools/trial-*/
+/tools/*.parts/
+/tools/*.part

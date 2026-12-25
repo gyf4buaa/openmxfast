@@ -1,0 +1,38 @@
+{
+  "H2O": {
+    "source_sha256": "5e2044197d163bdb97728c78666d3b3dac9e0221bd07aa7b86781fca12770804",
+    "data": {
+      "PAO/H6.0.pao": "53ad2af2e281eef9320500b17176e612e607b01d7aca23cae644fa03965a1639",
+      "VPS/H_CA19.vps": "71b331412a798c98a9a0c9853f37f2715298621bd271aa027a2031938ea93690",
+      "PAO/O6.0.pao": "ed4df18367ad3e4229a6028583d3a2ecd103076a634db86fd5e82f7075eb1cf1",
+      "VPS/O_CA19.vps": "d5c892ccb655e953da945adf2b8f5fdbc012e7fcab2655a1931ea2e6e3b59af1"
+    },
+    "official": "e0632c2d254e781adb9b5053f798b2d269afedfe08f19c20eee703033445a709",
+    "gp": "806a58b53161e9950b0ffc8613628621f983bd1a9e3d12e1d4f9ce5cd44dd9c1",
+    "gs2": "4c9c6e31c046d1cd757a27ccb339767a90b3639bce31c714070aa30cc97fe333"
+  },
+  "GaAs": {
+    "source_sha256": "62c958351460fabc5d1a4f12d1cb51565f56ce10c4570d24131da25637f852c6",
+    "data": {
+      "PAO/Ga7.0.pao": "56c7dd5801872438caec84801813a18c91ebc66f3d66beb2872d32d2252a78ea",
+      "VPS/Ga_PBE19.vps": "52825d621c3c4d8ea9ecd773630decc85acfa5b1849cb3b3c2a032d3867a3aec",
+      "PAO/As7.0.pao": "5086cbd85771b1a58aa181cd1e4181b7e865c855ef84e0bc7e7fc1cee69eb4b8",
+      "VPS/As_PBE19.vps": "82a13ff8563f308440e63ccd551012c7a06eedab6cef6522a20997c9755dd541"
+    },
+    "official": "e567789de9ba0bf7f393ee38c7b27f5543b636e38056c15817b5d15718fecb69",
+    "gp": "7b6d5298c3c4923c7cfe011272343856d1daf253d9da05b495d3db832ac16fd2"
+  },
+  "GEL": {
+    "source_sha256": "707143410502e8e25c9958a7f3cc009ec6c7cb327e046997c86e5520512e6b6b",
+    "data": {
+      "PAO/V8.0.pao": "41c7e9a897130426ca24b5549eb64589e913ff0e9306b2f12d1f66d3676fa50b",
+      "VPS/V_PBE19.vps": "6b4b5cf6d2858a9d02c7aa692aeeafc82b8f375ef16c869cf13ea3feb84b45f8",
+      "PAO/O5.0.pao": "2d33f5ce0ea9b6ef4230aba6e2d9761194aff800db3b1465cda090c235d0d40f",
+      "VPS/O_PBE19.vps": "afb469c2da38c80854b1bdf7df1f6da6dc8d7c874a75f0bf7c294a96046410fc",
+      "PAO/H5.0.pao": "31b4a1bb098e57fdde6c5158596929362f304909132dc9eeb2cc389c08fbbf46",
+      "VPS/H_PBE19.vps": "cdb7685cc3f34bd2bf81f809594bb4371728476d1a624dca291c4b9ff361c6fa"
+    },
+    "official": "ad3e7d6df146b8f445f005e27bddbf49a058c5a92cd70f7a5706c883c04fad0f",
+    "gp": "d9d3d76afa44df35b7b1f4f9c4a590a68996246ad64e8b15ff748a4eacf9dc1e"
+  }
+}
